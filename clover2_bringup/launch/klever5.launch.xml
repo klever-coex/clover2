@@ -3,6 +3,7 @@
     <arg name="localization.aruco_tracker.enable" default="true" />
     <arg name="localization.map_server.enable" default="true" />
     <arg name="localization.map_server.map_filename" default="example-1.yaml" />
+    <arg name="localization.map_server.maps_dir" default="" />
 
     <arg name="main_camera.enable" default="true" />
     <arg name="main_camera.feature_detector" default="true" />
@@ -95,6 +96,7 @@
         <arg name="aruco_tracker" value="$(var localization.aruco_tracker.enable)" />
 
         <arg name="map" value="$(var localization.map_server.map_filename)" />
+        <arg name="maps_dir" value="$(var localization.map_server.maps_dir)" />
     </include>
 
     <include file="$(find-pkg-share clover2_bringup)/launch/snippets/indication.launch.xml">

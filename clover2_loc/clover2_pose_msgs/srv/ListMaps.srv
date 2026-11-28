@@ -1,0 +1,7 @@
+---
+clover2_pose_msgs/MapEntry[] maps
+
+string active_file
+
+bool success
+string error_message

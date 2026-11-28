@@ -165,7 +165,6 @@ void yaml::load(clover2_map::map& map) {
 
 void yaml::save(const clover2_map::map& map) const {
     YAML::Node root;
-    root["name"] = map.name;
     root["frame_id"] = map.frame_id;
     root["dict"] = map.dictionary.empty() ? "4X4_1000" : map.dictionary;
 
@@ -211,12 +210,11 @@ void yaml::save(const clover2_map::map& map) const {
 void yaml::load_impl(clover2_map::map& map) {
     YAML::Node config = YAML::LoadFile(m_filename.string());
 
-    map.name = config["name"].as<std::string>(m_filename.stem().string());
     map.frame_id = config["frame_id"].as<std::string>("map");
     map.version = config["version"].as<int>(0);
     map.dictionary = config["dict"].as<std::string>("4X4_1000");
 
-    RCLCPP_DEBUG(m_logger, "Parsing map '%s' from '%s'", map.name.c_str(),
+    RCLCPP_DEBUG(m_logger, "Parsing map from '%s'",
                  m_filename.string().c_str());
 
     double default_size = config["default_size"].as<double>(-1.0);

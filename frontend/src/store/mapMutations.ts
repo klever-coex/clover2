@@ -143,3 +143,58 @@ export async function saveMap(): Promise<void> {
   await s.reloadMap();
 }
 
+export async function switchMap(file: string): Promise<void> {
+  const s = useMapStore.getState();
+  if (s.switching || s.saving) return;
+  if (file === (s.mapMeta?.file ?? '')) return;
+
+  if (mapDirtyIds(s).length > 0) {
+    const confirmed = await confirmDialog({
+      message: i18n.t('map.switchDirtyConfirm'),
+      tone: 'danger',
+      confirmLabel: i18n.t('map.switch'),
+    });
+    if (!confirmed) return;
+  }
+
+  s.setMutationError(null);
+  s.setSwitching(true);
+
+  try {
+    const result = await clover2Api.map.setActive(file);
+    if (!result.success) {
+      throw new ApiError(result.error_message || i18n.t('common.unknownError'));
+    }
+  } catch (error) {
+    const st = useMapStore.getState();
+    st.setMutationError(error instanceof ApiError ? error.message : String(error));
+    st.setSwitching(false);
+    return;
+  }
+
+  const st = useMapStore.getState();
+  st.resetMapState();
+  st.setSwitching(false);
+  await st.reloadMap();
+}
+
+/** Resyncs the editor when another client switches the active map. */
+export async function syncExternalMapUpdate(): Promise<void> {
+  const s = useMapStore.getState();
+  if (s.switching || s.saving) return; // own mutations already handle the reload
+
+  let file: string;
+  try {
+    file = (await clover2Api.map.get()).file ?? '';
+  } catch {
+    return; // best-effort sync; manual reload still works
+  }
+
+  const current = useMapStore.getState();
+  if (current.switching || current.saving) return;
+  if (file === (current.mapMeta?.file ?? '')) return; // marker-level update, not a switch
+
+  current.resetMapState();
+  await current.reloadMap();
+}
+

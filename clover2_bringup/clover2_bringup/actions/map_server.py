@@ -29,6 +29,7 @@ class MapServerAction(Action):
         self,
         *,
         map_file: SomeSubstitutionsType | None = None,
+        maps_dir: SomeSubstitutionsType = "",
         resource_paths: list[SomeSubstitutionsType] | None = None,
         namespace: SomeSubstitutionsType = "",
         log_level: SomeSubstitutionsType = "info",
@@ -42,6 +43,7 @@ class MapServerAction(Action):
         pkg_clover2_map = get_package_share_directory("clover2_map")
 
         self.__map_file = map_file or TextSubstitution(text="example-1.yaml")
+        self.__maps_dir = maps_dir
         self.__namespace = namespace
         self.__log_level = log_level
         self.__use_sim_time = use_sim_time
@@ -70,7 +72,7 @@ class MapServerAction(Action):
         if isinstance(map_val, str):
             kwargs["map_file"] = parser.parse_substitution(map_val)
 
-        for attr in ("namespace", "log_level", "use_sim_time"):
+        for attr in ("namespace", "log_level", "use_sim_time", "maps_dir"):
             val = entity.get_attr(attr, data_type=str, optional=True)
             if isinstance(val, str):
                 kwargs[attr] = parser.parse_substitution(val)
@@ -100,6 +102,7 @@ class MapServerAction(Action):
         actions: list[Action] = []
 
         map_file = perform_typed_substitution(context, self.__map_file, str)
+        maps_dir = perform_typed_substitution(context, self.__maps_dir, str)
         namespace = perform_typed_substitution(context, self.__namespace, str)
 
         resource_dirs = [
@@ -114,6 +117,8 @@ class MapServerAction(Action):
         parameters: list = list(self.__params_files)
         if map_filename is not None:
             parameters.append({"map": str(map_filename)})
+        if maps_dir:
+            parameters.append({"maps_dir": maps_dir})
         parameters.append({"use_sim_time": self.__use_sim_time})
         parameters.extend(self.__extra_parameters)
 

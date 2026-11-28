@@ -1,6 +1,6 @@
 import type { Manifest } from '@/types/manifest';
 import type { LifecycleTransitionDescription } from '@/types/lifecycle';
-import type { MapInfo, MarkerInfo, ModifyResult } from '@/types/map';
+import type { MapInfo, MapList, MarkerInfo, ModifyResult } from '@/types/map';
 import type { NodeInfo } from '@/types/node';
 import type { ServiceEndpoint } from '@/types/service';
 import type { SettingsModifyResult, SettingsSchemaResponse } from '@/types/settings';
@@ -44,6 +44,8 @@ export interface ServicesApi {
 
 export interface MapApi {
   get(): Promise<MapInfo>;
+  list(): Promise<MapList>;
+  setActive(file: string): Promise<ModifyResult>;
   add(marker: MarkerInfo): Promise<ModifyResult>;
   edit(id: number, marker: MarkerInfo): Promise<ModifyResult>;
   delete(id: number): Promise<ModifyResult>;

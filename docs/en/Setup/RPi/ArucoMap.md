@@ -9,7 +9,6 @@ You can describe a map using the YAML format. This format helps you store map se
 > New to YAML? Check out our [quick guide to YAML](../../UsefulInformation/YAML).
 
 ```yaml
-name: simulation          # Map name (by default, the file name)
 default_size: 0.36        # Default marker size in meters 
 
 markers:
@@ -45,7 +44,6 @@ You have two different ways to tell the computer how a marker is rotated: you ca
 ### Example: A Base Map Using `default_size`
 
 ```yaml
-name: my_room
 frame_id: map
 version: 0
 default_size: 0.30
@@ -124,12 +122,30 @@ The `z`, `yaw`, `pitch`, and `roll` fields are optional. If you leave them out, 
 
 When the system starts, it follows these steps to process your map:
 
-1. The `clover2_map` searches your map file at the location specified in the `map_path` parameter.
+1. At startup, `clover2_map` loads the map file specified in the `map` parameter. The path can be absolute or relative to the `maps_dir` parameter (by default, the directory of the initial map file).
 2. The program checks the file extension to decide whether to read it as `.yaml`/`.yml` or `.txt`.
 3. For each marker found, the program creates a `Geometry_msgs/PoseWithCovariance` and a static TF frame.
 4. By default, the TF frame is named using this template: `{frame_id}_aruco_{id}` (for example, `map_aruco_0`).
 5. If you have assigned a specific `frame_id` to a marker, the program will use your custom name instead of the default one.
 6. The program shares the map via the  `~/get_map` service and publishes updates to the `~/map_update` topic when the map is updated.
+
+## Switching Between Maps
+
+The map server can switch between map files at runtime. Maps are looked up in the `maps_dir` directory, which is scanned recursively, so subdirectories are supported. A map is identified by its path relative to that directory (for example, `office/floor-1.yaml`).
+
+- In the web interface, open the map editor page and use the **Switch map** button in the panel header.
+- From the terminal, use the services:
+
+```bash
+ros2 service call /map_server/list_maps clover2_pose_msgs/srv/ListMaps {}
+ros2 service call /map_server/switch_map clover2_pose_msgs/srv/SwitchMap "{file: 'example-1.yaml'}"
+```
+
+The identifier of the active map is reflected in the `map` parameter, and every switch is announced on the `~/map_update` topic, so all consumers (ArUco tracker, feature detector, web UI) reload the map automatically.
+
+```{caution}
+The selected map is not persisted: after a node or drone restart, the map from the launch configuration (`localization.map_server.map_filename`) is loaded again.
+```
 
 ## Creating a Map for a Room
 

@@ -19,7 +19,7 @@ void map_client_task::run(diagnostic_updater::DiagnosticStatusWrapper& stat) {
                  map_valid ? "Map valid" : "Map invalid or missing");
 
     if (map_valid) {
-        stat.add("Map name", m_name_getter ? m_name_getter() : "unknown");
+        stat.add("Map file", m_file_getter ? m_file_getter() : "unknown");
         stat.add("Map frame",
                  m_frame_id_getter ? m_frame_id_getter() : "unknown");
         stat.add("Marker count", m_marker_count_getter

@@ -2,10 +2,13 @@
 #include <clover2_common/util/parameter.hpp>
 #include <clover2_http/plugin.hpp>
 #include <clover2_http_plugins/data/map_info.hpp>
+#include <clover2_http_plugins/data/map_list.hpp>
 #include <clover2_http_plugins/data/marker_info.hpp>
 #include <clover2_http_plugins/data/modify_result.hpp>
+#include <clover2_http_plugins/data/switch_map_request.hpp>
 #include <clover2_map/client.hpp>
 #include <clover2_pose_msgs/srv/modify_map.hpp>
+#include <clover2_pose_msgs/srv/switch_map.hpp>
 
 // ROS2
 #include <rclcpp/rclcpp.hpp>
@@ -23,10 +26,13 @@
 namespace clover2_http_plugins {
 
 namespace http = clover2_http::http;
+using clover2_http_plugins::data::map_entry_info;
 using clover2_http_plugins::data::map_info;
+using clover2_http_plugins::data::map_list;
 using clover2_http_plugins::data::marker_info;
 using clover2_http_plugins::data::marker_pose;
 using clover2_http_plugins::data::modify_result;
+using clover2_http_plugins::data::switch_map_request;
 
 class map_server : public clover2_http::plugin<map_server> {
 public:
@@ -40,6 +46,13 @@ protected:
 private:
     void handle_map(http::core::request_context ctx,
                     http::endpoint::deferred_reply<map_info> reply);
+
+    void handle_list(http::core::request_context ctx,
+                     http::endpoint::deferred_reply<map_list> reply);
+
+    void handle_switch(http::core::request_context ctx,
+                       switch_map_request request,
+                       http::endpoint::deferred_reply<modify_result> reply);
 
     void handle_marker(http::core::request_context ctx,
                        http::endpoint::deferred_reply<marker_info> reply);
@@ -166,6 +179,15 @@ void map_server::on_initialize() {
         "/api/map", std::bind(&map_server::handle_map, this,
                               std::placeholders::_1, std::placeholders::_2));
 
+    m_server->get<data::map_list>(
+        "/api/maps", std::bind(&map_server::handle_list, this,
+                               std::placeholders::_1, std::placeholders::_2));
+
+    m_server->post<data::switch_map_request, data::modify_result>(
+        "/api/map/active",
+        std::bind(&map_server::handle_switch, this, std::placeholders::_1,
+                  std::placeholders::_2, std::placeholders::_3));
+
     m_server->get<data::marker_info>(
         "/api/map/marker/-/{id}",
         std::bind(&map_server::handle_marker, this, std::placeholders::_1,
@@ -210,7 +232,7 @@ void map_server::handle_map(
     map_info info;
     info.valid = m_map_client->valid();
     if (info.valid) {
-        info.name = map.name;
+        info.file = map.file;
         info.frame_id = map.frame_id;
         info.dictionary = map.dictionary;
         info.count = static_cast<int>(map.markers.size());
@@ -222,6 +244,95 @@ void map_server::handle_map(
     }
 
     reply(info, 200);
+}
+
+void map_server::handle_list(
+    http::core::request_context /*ctx*/,
+    http::endpoint::deferred_reply<map_list> reply) {
+    if (!m_map_client) {
+        reply.error_json(503, "Map client is not initialized");
+        return;
+    }
+
+    auto timer = std::make_shared<rclcpp::TimerBase::SharedPtr>();
+    *timer = rclcpp::create_timer(
+        m_node_context->get_node_base_interface(),
+        m_node_context->get_node_timers_interface(),
+        m_node_context->get_node_clock_interface()->get_clock(),
+        rclcpp::Duration::from_seconds(5.0),
+        [reply, timer]() {
+            (*timer)->cancel();
+            reply.error_json(504, "timeout");
+        },
+        m_map_group);
+
+    m_map_client->list_maps(
+        [reply, timer](bool success, std::string error_message,
+                       std::vector<clover2_map::map_entry> maps,
+                       std::string active_file) {
+            (*timer)->cancel();
+
+            if (!success) {
+                reply.error_json(503, std::move(error_message));
+                return;
+            }
+
+            map_list list;
+            list.active_file = std::move(active_file);
+            list.maps.reserve(maps.size());
+            for (const auto& entry : maps) {
+                list.maps.push_back(map_entry_info{
+                    entry.file, entry.frame_id, entry.dictionary,
+                    entry.marker_count, entry.valid, entry.error});
+            }
+
+            reply(list, 200);
+        });
+}
+
+void map_server::handle_switch(
+    http::core::request_context /*ctx*/, switch_map_request request,
+    http::endpoint::deferred_reply<modify_result> reply) {
+    if (request.file.empty()) {
+        reply.error_json(400, "Map file is empty");
+        return;
+    }
+
+    auto timer = std::make_shared<rclcpp::TimerBase::SharedPtr>();
+    *timer = rclcpp::create_timer(
+        m_node_context->get_node_base_interface(),
+        m_node_context->get_node_timers_interface(),
+        m_node_context->get_node_clock_interface()->get_clock(),
+        rclcpp::Duration::from_seconds(5.0),
+        [reply, timer]() {
+            (*timer)->cancel();
+            reply.error_json(504, "timeout");
+        },
+        m_map_group);
+
+    m_map_client->switch_map(
+        request.file, [reply, timer](uint8_t result, std::string error_message) {
+            (*timer)->cancel();
+
+            using Response = clover2_pose_msgs::srv::SwitchMap::Response;
+            switch (result) {
+                case Response::RESULT_SUCCESS:
+                    reply(modify_result{true, ""});
+                    return;
+                case Response::RESULT_MAP_DOES_NOT_EXIST:
+                    reply.error_json(404, std::move(error_message));
+                    return;
+                case Response::RESULT_INVALID_MAP_DATA:
+                    reply.error_json(422, std::move(error_message));
+                    return;
+                case Response::RESULT_FORBIDDEN_PATH:
+                    reply.error_json(400, std::move(error_message));
+                    return;
+                default:
+                    reply.error_json(500, std::move(error_message));
+                    return;
+            }
+        });
 }
 
 void map_server::handle_marker(
@@ -256,8 +367,8 @@ void map_server::handle_add(
         return;
     }
 
-    auto timer = std::make_shared<rclcpp::TimerBase::SharedPtr>();
-    *timer = rclcpp::create_timer(
+    // auto timer = std::make_shared<rclcpp::TimerBase::SharedPtr>();
+    auto timer = rclcpp::create_timer(
         m_node_context->get_node_base_interface(),
         m_node_context->get_node_timers_interface(),
         m_node_context->get_node_clock_interface()->get_clock(),

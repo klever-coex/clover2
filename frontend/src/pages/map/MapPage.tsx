@@ -9,6 +9,7 @@ import { LoadingState } from '../../components/common/LoadingState.tsx';
 import { cn } from '@/lib/utils';
 import { useApiErrorMessage } from '@/hooks/useApiErrorMessage';
 import { useMapKeyboardShortcuts } from '@/hooks/useMapKeyboardShortcuts';
+import { useMapUpdateSync } from '@/hooks/useMapUpdateSync';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapUIStore } from '@/store/useMapUIStore';
 import { pageGrid, panelFill } from '@/lib/uiStyles';
@@ -23,6 +24,7 @@ export default function MapPage() {
   const sidePanelOpen = useMapUIStore((s) => s.sidePanelOpen);
 
   useMapKeyboardShortcuts();
+  useMapUpdateSync();
 
   return (
     <div className="p-6 h-full flex flex-col">

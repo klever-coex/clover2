@@ -11,45 +11,31 @@ namespace clover2_map::diagnostics {
 map_server_task::map_server_task(const std::string& name)
     : diagnostic_updater::DiagnosticTask(name) {}
 
-void map_server_task::set_provider(
-    const std::shared_ptr<io::fs_provider>& provider) {
-    m_provider = provider;
-}
-
-void map_server_task::set_map_path(const std::string& path) {
-    m_map_path = path;
-}
-
-void map_server_task::reset() {
-    m_provider.reset();
-    m_map_path.clear();
-}
-
 void map_server_task::run(diagnostic_updater::DiagnosticStatusWrapper& stat) {
-    auto provider = m_provider.lock();
+    const bool map_valid = m_map_valid_getter ? m_map_valid_getter() : false;
 
-    if (!provider) {
+    if (!map_valid) {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR,
                      "Map not loaded");
 
         stat.add("Map frame", "unknown");
-        stat.add("Map path", m_map_path.empty() ? "unknown" : m_map_path);
+        stat.add("Map file", "unknown");
         stat.add("Marker count", "0");
         return;
     }
 
-    const auto& map = provider->get_map();
+    const int marker_count = m_marker_count_getter ? m_marker_count_getter() : 0;
 
-    if (map.markers.empty()) {
+    if (marker_count == 0) {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
                      "Map loaded but empty");
     } else {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Map loaded");
     }
 
-    stat.add("Map frame", map.frame_id.empty() ? "unknown" : map.frame_id);
-    stat.add("Map path", m_map_path.empty() ? "unknown" : m_map_path);
-    stat.add("Marker count", std::to_string(map.markers.size()));
+    stat.add("Map frame", m_frame_id_getter ? m_frame_id_getter() : "unknown");
+    stat.add("Map file", m_file_getter ? m_file_getter() : "unknown");
+    stat.add("Marker count", std::to_string(marker_count));
 }
 
 }  // namespace clover2_map::diagnostics

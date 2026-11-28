@@ -55,6 +55,10 @@ localization:
           type: str
           default: "example-1.yaml"
           description: "Map file name"
+        maps_dir:
+          type: str
+          default: ""
+          description: "Directory with map files (empty derives it from the map file location)"
     aruco_tracker:
       type: object
       description: "ArUco marker tracker"

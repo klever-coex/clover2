@@ -65,7 +65,6 @@ void txt::save(const clover2_map::map& map) const {
 }
 
 void txt::load_impl(clover2_map::map& map) {
-    map.name = m_filename.stem().string();
     map.frame_id = "map";
 
     std::ifstream f(m_filename);

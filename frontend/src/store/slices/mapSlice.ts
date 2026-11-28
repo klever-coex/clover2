@@ -28,16 +28,20 @@ export interface MapBaselineEntry {
 
 export interface MapSlice {
   markers: Record<string, MapMarker>;
-  mapMeta: { dictionary: ArUcoDictionary; frameId: string; name: string } | null;
+  mapMeta: { dictionary: ArUcoDictionary; frameId: string; file: string } | null;
   mapLoading: boolean;
   mapError: ApiError | null;
   mutationError: string | null;
   baseline: Record<string, MapBaselineEntry>;
   saving: boolean;
+  switching: boolean;
   setMutationError: (message: string | null) => void;
   setSaving: (saving: boolean) => void;
+  setSwitching: (switching: boolean) => void;
   captureBaseline: () => void;
   reloadMap: () => Promise<void>;
+  /** Drops all per-map session state; call before reloading a switched map. */
+  resetMapState: () => void;
   setMarkerInfoLocal: (id: string, patch: Partial<Pick<MapMarker, 'sizeM' | 'markerFrameId'>>) => void;
   addMarkerLocal: (info: MarkerInfo) => void;
   removeMarkerLocal: (id: string) => void;
@@ -86,10 +90,23 @@ export const createMapSlice: StateCreator<MapStore, [], [], MapSlice> = (set, ge
   mutationError: null,
   baseline: {},
   saving: false,
+  switching: false,
 
   setMutationError: (message) => set({ mutationError: message }),
 
   setSaving: (saving) => set({ saving }),
+
+  setSwitching: (switching) => set({ switching }),
+
+  resetMapState: () =>
+    set(() => ({
+      markers: {},
+      mapMeta: null,
+      markerUi: {},
+      selectedMarkerIds: [],
+      baseline: {},
+      mutationError: null,
+    })),
 
   captureBaseline: () =>
     set((s) => {
@@ -124,7 +141,7 @@ export const createMapSlice: StateCreator<MapStore, [], [], MapSlice> = (set, ge
         markers,
         mapLoading: false,
         mapError: null,
-        mapMeta: { dictionary, frameId: info.frame_id ?? '', name: info.name ?? '' },
+        mapMeta: { dictionary, frameId: info.frame_id ?? '', file: info.file ?? '' },
       });
       get().seedUiFor(markers); // cross-slice: seed exprs only for unseen markers
       get().pruneSelection(); // drop selection for deleted markers

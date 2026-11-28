@@ -3,6 +3,7 @@
 // clover2
 #include <clover2_common/node_context.hpp>
 #include <clover2_map/data/map.hpp>
+#include <clover2_map/data/map_entry.hpp>
 #include <clover2_map/diagnostics/map_client_task.hpp>
 
 // ROS2
@@ -13,7 +14,9 @@
 // ROS2 msgs
 #include <clover2_pose_msgs/msg/marker_map.hpp>
 #include <clover2_pose_msgs/srv/get_map.hpp>
+#include <clover2_pose_msgs/srv/list_maps.hpp>
 #include <clover2_pose_msgs/srv/modify_map.hpp>
+#include <clover2_pose_msgs/srv/switch_map.hpp>
 
 #include <std_msgs/msg/empty.hpp>
 
@@ -28,6 +31,14 @@ class client : public std::enable_shared_from_this<client> {
 public:
     using modify_callback =
         std::function<void(bool success, std::string error_message)>;
+
+    using list_maps_callback =
+        std::function<void(bool success, std::string error_message,
+                           std::vector<map_entry> maps,
+                           std::string active_file)>;
+
+    using switch_map_callback =
+        std::function<void(uint8_t result, std::string error_message)>;
 
     client(
         std::shared_ptr<rclcpp::node_interfaces::NodeBaseInterface> node_base,
@@ -58,7 +69,7 @@ public:
 
         m_diagnostics
             ->get<diagnostics::map_client_task>()  //
-            .set_name_getter([this]() { return get_name(); });
+            .set_file_getter([this]() { return get_file(); });
         m_diagnostics
             ->get<diagnostics::map_client_task>()  //
             .set_frame_id_getter([this]() { return get_map_id(); });
@@ -84,6 +95,16 @@ public:
         m_modify_map_client =
             rclcpp::create_client<clover2_pose_msgs::srv::ModifyMap>(
                 node_base, node_graph, node_services, prefix + "modify_map",
+                rclcpp::ServicesQoS(), cb_group);
+
+        m_list_maps_client =
+            rclcpp::create_client<clover2_pose_msgs::srv::ListMaps>(
+                node_base, node_graph, node_services, prefix + "list_maps",
+                rclcpp::ServicesQoS(), cb_group);
+
+        m_switch_map_client =
+            rclcpp::create_client<clover2_pose_msgs::srv::SwitchMap>(
+                node_base, node_graph, node_services, prefix + "switch_map",
                 rclcpp::ServicesQoS(), cb_group);
 
         update_map();
@@ -118,7 +139,7 @@ public:
 
     const map& get_map() const { return m_map; }
 
-    std::string get_name() const { return m_map.name; }
+    std::string get_file() const { return m_map.file; }
 
     std::string get_map_id() const { return m_map.frame_id; }
 
@@ -186,6 +207,73 @@ public:
             });
     }
 
+    void list_maps(list_maps_callback callback) {
+        if (!m_list_maps_client->service_is_ready()) {
+            callback(false, "list_maps service is not available", {}, {});
+            return;
+        }
+
+        auto request =
+            std::make_shared<clover2_pose_msgs::srv::ListMaps::Request>();
+        m_list_maps_client->async_send_request(
+            request,
+            [callback = std::move(callback)](
+                rclcpp::Client<clover2_pose_msgs::srv::ListMaps>::SharedFuture
+                    future) {
+                if (!future.valid()) {
+                    callback(false, "Invalid future", {}, {});
+                    return;
+                }
+
+                try {
+                    auto resp = future.get();
+                    std::vector<map_entry> maps;
+                    maps.reserve(resp->maps.size());
+                    for (const auto& msg : resp->maps) {
+                        maps.push_back(map_entry::from_msg(msg));
+                    }
+                    callback(resp->success, resp->error_message,
+                             std::move(maps), resp->active_file);
+                } catch (const std::exception& e) {
+                    callback(false, e.what(), {}, {});
+                }
+            });
+    }
+
+    void switch_map(const std::string& file, switch_map_callback callback) {
+        if (!m_switch_map_client->service_is_ready()) {
+            callback(clover2_pose_msgs::srv::SwitchMap::Response::
+                         RESULT_UNDEFINED_FAILURE,
+                     "switch_map service is not available");
+            return;
+        }
+
+        auto request =
+            std::make_shared<clover2_pose_msgs::srv::SwitchMap::Request>();
+        request->file = file;
+        m_switch_map_client->async_send_request(
+            request,
+            [callback = std::move(callback)](
+                rclcpp::Client<clover2_pose_msgs::srv::SwitchMap>::
+                    SharedFuture future) {
+                if (!future.valid()) {
+                    callback(clover2_pose_msgs::srv::SwitchMap::Response::
+                                 RESULT_UNDEFINED_FAILURE,
+                             "Invalid future");
+                    return;
+                }
+
+                try {
+                    auto resp = future.get();
+                    callback(resp->result, resp->error_message);
+                } catch (const std::exception& e) {
+                    callback(clover2_pose_msgs::srv::SwitchMap::Response::
+                                 RESULT_UNDEFINED_FAILURE,
+                             e.what());
+                }
+            });
+    }
+
 private:
     void map_update_callback(const std_msgs::msg::Empty::SharedPtr /* msg */) {
         update_map();
@@ -219,8 +307,8 @@ private:
 
                     auto resp = future.get();
                     RCLCPP_INFO(m_logger,
-                                "Update map from %s to %s with %ld markers",
-                                get_name().c_str(), resp->map.name.c_str(),
+                                "Update map from %s to %s with %zu markers",
+                                get_file().c_str(), resp->map.file.c_str(),
                                 resp->map.markers.size());
 
                     update_cached_map(resp->map);
@@ -235,6 +323,10 @@ private:
     rclcpp::Client<clover2_pose_msgs::srv::GetMap>::SharedPtr m_get_map_client;
     rclcpp::Client<clover2_pose_msgs::srv::ModifyMap>::SharedPtr
         m_modify_map_client;
+    rclcpp::Client<clover2_pose_msgs::srv::ListMaps>::SharedPtr
+        m_list_maps_client;
+    rclcpp::Client<clover2_pose_msgs::srv::SwitchMap>::SharedPtr
+        m_switch_map_client;
     clover2_common::node_interfaces::NodeDiagnosticsInterface::SharedPtr
         m_diagnostics;
 

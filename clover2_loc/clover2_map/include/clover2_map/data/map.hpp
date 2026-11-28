@@ -12,7 +12,7 @@ namespace clover2_map {
 
 class map {
 public:
-    std::string name;
+    std::string file;
     std::string frame_id = "map";
     int version = 0;
     std::string dictionary;

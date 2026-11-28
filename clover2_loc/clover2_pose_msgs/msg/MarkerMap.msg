@@ -1,6 +1,6 @@
 std_msgs/Header header
 
-string name
+string file
 
 string dictionary
 

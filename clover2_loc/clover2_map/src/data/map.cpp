@@ -15,7 +15,7 @@ void map::add_marker(const marker& m) {
 
 void map::to_msg(clover2_pose_msgs::msg::MarkerMap& msg) const {
     msg.header.frame_id = frame_id;
-    msg.name = name;
+    msg.file = file;
     msg.dictionary = dictionary;
     msg.markers.clear();
 
@@ -28,7 +28,7 @@ void map::to_msg(clover2_pose_msgs::msg::MarkerMap& msg) const {
 
 map map::from_msg(const clover2_pose_msgs::msg::MarkerMap& msg) {
     map m;
-    m.name = msg.name;
+    m.file = msg.file;
     m.frame_id = msg.header.frame_id;
     m.dictionary = msg.dictionary;
 

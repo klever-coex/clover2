@@ -1,5 +1,6 @@
 <launch>
     <arg name="map" default="example-1.yaml" />
+    <arg name="maps_dir" default="" />
     <arg name="map_server" default="true" />
     <arg name="aruco_tracker" default="false" />
 
@@ -10,7 +11,7 @@
     <arg name="ns" default="" description="Should starts with / or be empty" />
     <arg name="params_file" default="$(find-pkg-share clover2_bringup)/params/klever5.yaml" />
 
-    <map_server map="$(var map)" namespace="$(var ns)" use_sim_time="$(var use_sim_time)" if="$(var map_server)">
+    <map_server map="$(var map)" maps_dir="$(var maps_dir)" namespace="$(var ns)" use_sim_time="$(var use_sim_time)" if="$(var map_server)">
         <resource_path value="/opt/clover2/map" />
         <resource_path value="$(find-pkg-share clover2_map)/map" />
 

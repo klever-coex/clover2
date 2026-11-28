@@ -20,11 +20,25 @@ export interface MarkerInfo {
 
 export interface MapInfo {
   valid: boolean;
-  name: string;
+  file: string;
   frame_id: string;
   dictionary: string;
   count: number;
   markers: MarkerInfo[];
+}
+
+export interface MapEntry {
+  file: string;
+  frame_id: string;
+  dictionary: string;
+  marker_count: number;
+  valid: boolean;
+  error: string;
+}
+
+export interface MapList {
+  active_file: string;
+  maps: MapEntry[];
 }
 
 export interface ModifyResult {
