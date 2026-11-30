@@ -11,10 +11,14 @@
 #include <rclcpp_action/rclcpp_action.hpp>
 
 // STL
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <list>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -32,11 +36,17 @@ public:
     using goal_response_callback = std::function<void(goal_handle::SharedPtr)>;
     using feedback_callback = action_client::FeedbackCallback;
     using result_callback = action_client::ResultCallback;
+    using finish_client = rclcpp::Client<finish_calibration>;
     class session {
     public:
         std::shared_ptr<const feedback_type> snapshot() const {
             std::lock_guard<std::mutex> lock(m_mutex);
             return m_feedback;
+        }
+
+        std::optional<goal_handle::WrappedResult> result() const {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_result;
         }
 
         bool has_goal_id() const {
@@ -54,10 +64,25 @@ public:
             return m_goal_id;
         }
 
-        rclcpp::Client<finish_calibration>::FutureAndRequestId finish() const {
+        finish_client::SharedFutureAndRequestId finish(
+            finish_client::CallbackType callback) const {
+            if (!callback) {
+                throw std::invalid_argument(
+                    "Finish callback must not be empty");
+            }
             auto request = std::make_shared<finish_calibration::Request>();
             request->goal_id = goal_id();
-            return m_finish_client->async_send_request(request);
+            return m_finish_client->async_send_request(request,
+                                                       std::move(callback));
+        }
+
+        bool finish_service_is_ready() const {
+            return m_finish_client->service_is_ready();
+        }
+
+        // Removes local response tracking; does not cancel server computation.
+        bool remove_pending_finish_request(std::int64_t request_id) const {
+            return m_finish_client->remove_pending_request(request_id);
         }
 
     private:
@@ -77,10 +102,16 @@ public:
             m_goal_id = std::move(goal_id);
         }
 
+        void set_result(const goal_handle::WrappedResult& result) {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_result = result;
+        }
+
         rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
         mutable std::mutex m_mutex;
         std::string m_goal_id;
         std::shared_ptr<const feedback_type> m_feedback;
+        std::optional<goal_handle::WrappedResult> m_result;
     };
 
     template <typename NodeT>
@@ -137,7 +168,8 @@ public:
             [this, calibration_session,
              result_callback = std::move(result_callback)](
                 const goal_handle::WrappedResult& result) {
-                remove_session(calibration_session);
+                calibration_session->set_result(result);
+                complete_session(calibration_session);
                 if (result_callback) {
                     result_callback(result);
                 }
@@ -159,16 +191,35 @@ public:
 
     std::shared_ptr<session> find_session(const std::string& goal_id) const {
         std::lock_guard<std::mutex> lock(m_sessions_mutex);
-        for (const auto& active_session : m_sessions) {
-            if (active_session->has_goal_id() &&
-                active_session->goal_id() == goal_id) {
-                return active_session;
-            }
+        const auto matches = [&goal_id](const auto& candidate) {
+            return candidate->has_goal_id() && candidate->goal_id() == goal_id;
+        };
+        const auto active =
+            std::find_if(m_sessions.begin(), m_sessions.end(), matches);
+        if (active != m_sessions.end()) {
+            return *active;
+        }
+        const auto completed = std::find_if(
+            m_completed_sessions.begin(), m_completed_sessions.end(), matches);
+        if (completed != m_completed_sessions.end()) {
+            return *completed;
         }
         return nullptr;
     }
 
 private:
+    void complete_session(const std::shared_ptr<session>& target) {
+        std::lock_guard<std::mutex> lock(m_sessions_mutex);
+        const auto it = std::find(m_sessions.begin(), m_sessions.end(), target);
+        if (it == m_sessions.end()) {
+            return;
+        }
+        m_completed_sessions.splice(m_completed_sessions.end(), m_sessions, it);
+        while (m_completed_sessions.size() > k_completed_sessions_limit) {
+            m_completed_sessions.pop_front();
+        }
+    }
+
     void remove_session(const std::shared_ptr<session>& target) {
         std::lock_guard<std::mutex> lock(m_sessions_mutex);
         m_sessions.remove(target);
@@ -186,6 +237,9 @@ private:
     rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
     mutable std::mutex m_sessions_mutex;
     std::list<std::shared_ptr<session>> m_sessions;
+    // Retain the most recently completed operations for subsequent lookups.
+    static constexpr std::size_t k_completed_sessions_limit = 10;
+    std::list<std::shared_ptr<session>> m_completed_sessions;
 };
 
 }  // namespace clover2_camera_utils
