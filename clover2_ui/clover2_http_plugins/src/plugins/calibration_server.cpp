@@ -21,32 +21,42 @@ namespace http = clover2_http::http;
 using calibration_client = clover2_camera_utils::calibration_client;
 using calibration_goal = calibration_client::calibrate_camera::Goal;
 using finish_response = calibration_client::finish_calibration::Response;
+using apply_response = sensor_msgs::srv::SetCameraInfo::Response;
+using apply_client = calibration_client::apply_client;
 using data::calibration_accepted;
 using data::calibration_status;
 
 namespace {
 
-// Lives only while one HTTP finish request is pending. The timer captures a
-// weak reference to avoid an ownership cycle. The mutex also protects request
-// ID installation against a response arriving during async_send_request().
-struct pending_finish {
-    explicit pending_finish(
-        http::endpoint::deferred_reply<finish_response> response)
+// Shared state for an HTTP response waiting on an asynchronous ROS service.
+template <typename Response>
+struct pending_service_reply {
+    using deferred_reply = http::endpoint::deferred_reply<Response>;
+
+    explicit pending_service_reply(deferred_reply response)
         : reply(std::move(response)) {}
 
-    std::optional<http::endpoint::deferred_reply<finish_response>>
-    take_reply() {
-        timer->cancel();
+    // Call while holding mutex so timeout and service response can only reply once.
+    std::optional<deferred_reply> take_reply() {
+        if (!reply) {
+            return std::nullopt;
+        }
+        if (timer) {
+            timer->cancel();
+        }
         auto response = std::move(reply);
         reply.reset();
         return response;
     }
 
     std::mutex mutex;
-    std::optional<http::endpoint::deferred_reply<finish_response>> reply;
+    std::optional<deferred_reply> reply;
     rclcpp::TimerBase::SharedPtr timer;
     std::optional<std::int64_t> request_id;
 };
+
+using pending_finish = pending_service_reply<finish_response>;
+using pending_apply = pending_service_reply<apply_response>;
 
 }  // namespace
 
@@ -69,6 +79,9 @@ private:
 
     void handle_finish(http::core::request_context ctx,
                        http::endpoint::deferred_reply<finish_response> reply);
+
+    void handle_apply(http::core::request_context ctx,
+                      http::endpoint::deferred_reply<apply_response> reply);
 
     void handle_status(
         http::core::request_context ctx,
@@ -146,6 +159,83 @@ void calibration_server::on_initialize() {
         "/api/camera/calibration/sessions/{id}/finish",
         std::bind(&calibration_server::handle_finish, this,
                   std::placeholders::_1, std::placeholders::_2));
+
+    m_server->post<void, apply_response>(
+        "/api/camera/calibration/sessions/{id}/apply",
+        std::bind(&calibration_server::handle_apply, this,
+                  std::placeholders::_1, std::placeholders::_2));
+}
+
+void calibration_server::handle_apply(
+    http::core::request_context ctx,
+    http::endpoint::deferred_reply<apply_response> reply) {
+    if (!m_calibration_client) {
+        reply.error_json(500, "Calibration client is not initialized");
+        return;
+    }
+    const auto session =
+        m_calibration_client->find_session(ctx.param<std::string>("id"));
+    if (!session) {
+        reply.error_json(404, "Calibration session not found");
+        return;
+    }
+    if (!session->has_successful_result()) {
+        reply.error_json(409, "Session has no successful calibration result");
+        return;
+    }
+    if (!session->apply_service_is_ready()) {
+        reply.error_json(503, "Camera set_camera_info service is not available");
+        return;
+    }
+
+    auto pending = std::make_shared<pending_apply>(reply);
+    pending->timer = rclcpp::create_wall_timer(
+        m_finish_timeout,
+        [weak = std::weak_ptr<pending_apply>(pending), session]() {
+            if (auto state = weak.lock()) {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                auto response = state->take_reply();
+                if (!response) return;
+                if (state->request_id) {
+                    session->remove_pending_apply_request(*state->request_id);
+                }
+                response->error_json(504, "Timed out waiting for camera response");
+            }
+        },
+        m_calibration_group, m_node_context->get_node_base_interface().get(),
+        m_node_context->get_node_timers_interface().get(), false);
+
+    std::lock_guard<std::mutex> lock(pending->mutex);
+    try {
+        const auto sent = session->apply(
+            [pending, session](apply_client::SharedFuture future) {
+                (void)session;
+                std::lock_guard<std::mutex> callback_lock(pending->mutex);
+                auto http_reply = pending->take_reply();
+                if (!http_reply) return;
+                try {
+                    const auto service_response = future.get();
+                    (*http_reply)(*service_response,
+                                  service_response->success ? 200 : 409);
+                } catch (const std::exception&) {
+                    http_reply->error_json(
+                        500, "Failed to receive camera response");
+                }
+            });
+        pending->request_id = sent.request_id;
+        pending->timer->reset();
+    } catch (const std::exception& error) {
+        pending->timer->cancel();
+        if (pending->request_id) {
+            session->remove_pending_apply_request(*pending->request_id);
+        }
+        RCLCPP_ERROR(get_logger(), "Failed to apply calibration: %s", error.what());
+        if (pending->reply) {
+            auto response = std::move(pending->reply);
+            pending->reply.reset();
+            response->error_json(500, "Failed to send camera set_camera_info request");
+        }
+    }
 }
 
 void calibration_server::handle_finish(
@@ -196,15 +286,16 @@ void calibration_server::handle_finish(
         const auto request = session->finish(
             [pending](calibration_client::finish_client::SharedFuture future) {
                 std::lock_guard<std::mutex> lock(pending->mutex);
-                auto response = pending->take_reply();
-                if (!response) {
+                auto http_reply = pending->take_reply();
+                if (!http_reply) {
                     return;
                 }
                 try {
-                    const auto result = future.get();
-                    (*response)(*result, result->accepted ? 202 : 409);
+                    const auto service_response = future.get();
+                    (*http_reply)(*service_response,
+                                  service_response->accepted ? 202 : 409);
                 } catch (const std::exception&) {
-                    response->error_json(
+                    http_reply->error_json(
                         500, "Failed to receive calibration finish response");
                 }
             });
@@ -249,18 +340,14 @@ void calibration_server::handle_sessions(
         return;
     }
 
-    const auto sessions = m_calibration_client->active_sessions();
+    const auto sessions = m_calibration_client->sessions();
     std::vector<calibration_status> response;
     response.reserve(sessions.size());
     for (const auto& session : sessions) {
         if (!session->has_goal_id()) {
             continue;
         }
-        auto status = to_status(*session);
-        // A session may have completed since the active list was copied.
-        if (status.state == "active") {
-            response.push_back(std::move(status));
-        }
+        response.push_back(to_status(*session));
     }
     reply(response, 200);
 }
@@ -269,6 +356,7 @@ calibration_status calibration_server::to_status(
     const calibration_client::session& session) {
     calibration_status response;
     response.goal_id = session.goal_id();
+    response.camera_namespace = session.camera_namespace();
     const auto result = session.result();
     if (const auto feedback = session.snapshot()) {
         response.feedback = *feedback;

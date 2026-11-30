@@ -2,6 +2,7 @@
 
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
+#include <sensor_msgs/srv/set_camera_info.hpp>
 #include <clover2_http/plugins/utils/json_adl.hpp>
 #include <clover2_http_plugins/data/camera_info.hpp>
 
@@ -28,6 +29,13 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Result, success,
 
 }  // namespace clover2_camera_utils_msgs::action
 
+namespace sensor_msgs::srv {
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SetCameraInfo::Response, success,
+                                   status_message)
+
+}  // namespace sensor_msgs::srv
+
 namespace clover2_camera_utils_msgs::srv {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FinishCalibration::Response, accepted,
@@ -45,6 +53,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_accepted, goal_id)
 
 struct calibration_status {
     std::string goal_id;
+    std::string camera_namespace;
     std::string state = "active";
     std::optional<clover2_camera_utils_msgs::action::CalibrateCamera::Feedback>
         feedback;
@@ -52,7 +61,7 @@ struct calibration_status {
         result;
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_status, goal_id, state, feedback,
-                                   result)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_status, goal_id,
+                                   camera_namespace, state, feedback, result)
 
 }  // namespace clover2_http_plugins::data

@@ -3,6 +3,7 @@
 // clover2
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
+#include <sensor_msgs/srv/set_camera_info.hpp>
 
 // ROS2
 #include <rclcpp/create_client.hpp>
@@ -37,6 +38,8 @@ public:
     using feedback_callback = action_client::FeedbackCallback;
     using result_callback = action_client::ResultCallback;
     using finish_client = rclcpp::Client<finish_calibration>;
+    using set_camera_info = sensor_msgs::srv::SetCameraInfo;
+    using apply_client = rclcpp::Client<set_camera_info>;
     class session {
     public:
         std::shared_ptr<const feedback_type> snapshot() const {
@@ -64,6 +67,8 @@ public:
             return m_goal_id;
         }
 
+        std::string camera_namespace() const { return m_camera_namespace; }
+
         finish_client::SharedFutureAndRequestId finish(
             finish_client::CallbackType callback) const {
             if (!callback) {
@@ -80,6 +85,39 @@ public:
             return m_finish_client->service_is_ready();
         }
 
+        bool has_successful_result() const {
+            const auto wrapped = result();
+            return wrapped &&
+                   wrapped->code == rclcpp_action::ResultCode::SUCCEEDED &&
+                   wrapped->result && wrapped->result->success;
+        }
+
+        bool apply_service_is_ready() const {
+            return m_apply_client->service_is_ready();
+        }
+
+        apply_client::SharedFutureAndRequestId apply(
+            apply_client::CallbackType callback) const {
+            if (!callback) {
+                throw std::invalid_argument("Apply callback must not be empty");
+            }
+            const auto wrapped = result();
+            if (!wrapped ||
+                wrapped->code != rclcpp_action::ResultCode::SUCCEEDED ||
+                !wrapped->result || !wrapped->result->success) {
+                throw std::logic_error(
+                    "Session has no successful calibration result");
+            }
+            auto request = std::make_shared<set_camera_info::Request>();
+            request->camera_info = wrapped->result->camera_info;
+            return m_apply_client->async_send_request(request,
+                                                      std::move(callback));
+        }
+
+        bool remove_pending_apply_request(std::int64_t request_id) const {
+            return m_apply_client->remove_pending_request(request_id);
+        }
+
         // Removes local response tracking; does not cancel server computation.
         bool remove_pending_finish_request(std::int64_t request_id) const {
             return m_finish_client->remove_pending_request(request_id);
@@ -89,8 +127,12 @@ public:
         friend class calibration_client;
 
         explicit session(
-            rclcpp::Client<finish_calibration>::SharedPtr finish_client)
-            : m_finish_client(std::move(finish_client)) {}
+            rclcpp::Client<finish_calibration>::SharedPtr finish_client,
+            apply_client::SharedPtr apply_client,
+            std::string camera_namespace)
+            : m_finish_client(std::move(finish_client))
+            , m_apply_client(std::move(apply_client))
+            , m_camera_namespace(std::move(camera_namespace)) {}
 
         void set_feedback(std::shared_ptr<const feedback_type> feedback) {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -108,6 +150,8 @@ public:
         }
 
         rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
+        apply_client::SharedPtr m_apply_client;
+        const std::string m_camera_namespace;
         mutable std::mutex m_mutex;
         std::string m_goal_id;
         std::shared_ptr<const feedback_type> m_feedback;
@@ -118,13 +162,17 @@ public:
     explicit calibration_client(
         const NodeT& node, const std::string& base_path = "/camera_calibration",
         rclcpp::CallbackGroup::SharedPtr callback_group = nullptr)
-        : m_action_client(rclcpp_action::create_client<calibrate_camera>(
+        : m_node_base(node->get_node_base_interface())
+        , m_node_graph(node->get_node_graph_interface())
+        , m_node_services(node->get_node_services_interface())
+        , m_callback_group(std::move(callback_group))
+        , m_action_client(rclcpp_action::create_client<calibrate_camera>(
               node, make_name(base_path, "calibrate"), callback_group))
         , m_finish_client(rclcpp::create_client<finish_calibration>(
               node->get_node_base_interface(), node->get_node_graph_interface(),
               node->get_node_services_interface(),
               make_name(base_path, "finish"), rclcpp::ServicesQoS(),
-              callback_group)) {}
+              m_callback_group)) {}
 
     std::shared_ptr<session> start(
         const calibrate_camera::Goal& goal,
@@ -132,7 +180,14 @@ public:
         feedback_callback feedback_callback = nullptr,
         result_callback result_callback = nullptr) {
         auto calibration_session =
-            std::shared_ptr<session>(new session(m_finish_client));
+            std::shared_ptr<session>(
+                new session(
+                    m_finish_client,
+                    rclcpp::create_client<set_camera_info>(
+                        m_node_base, m_node_graph, m_node_services,
+                        goal.camera_namespace + "/set_camera_info",
+                        rclcpp::ServicesQoS(), m_callback_group),
+                    goal.camera_namespace));
         {
             std::lock_guard<std::mutex> lock(m_sessions_mutex);
             m_sessions.push_back(calibration_session);
@@ -184,9 +239,12 @@ public:
         return calibration_session;
     }
 
-    std::list<std::shared_ptr<session>> active_sessions() const {
+    std::list<std::shared_ptr<session>> sessions() const {
         std::lock_guard<std::mutex> lock(m_sessions_mutex);
-        return m_sessions;
+        auto result = m_sessions;
+        result.insert(result.end(), m_completed_sessions.begin(),
+                      m_completed_sessions.end());
+        return result;
     }
 
     std::shared_ptr<session> find_session(const std::string& goal_id) const {
@@ -233,6 +291,10 @@ private:
         return base_path + "/" + name;
     }
 
+    rclcpp::node_interfaces::NodeBaseInterface::SharedPtr m_node_base;
+    rclcpp::node_interfaces::NodeGraphInterface::SharedPtr m_node_graph;
+    rclcpp::node_interfaces::NodeServicesInterface::SharedPtr m_node_services;
+    rclcpp::CallbackGroup::SharedPtr m_callback_group;
     action_client::SharedPtr m_action_client;
     rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
     mutable std::mutex m_sessions_mutex;
