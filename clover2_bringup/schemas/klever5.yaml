@@ -76,6 +76,14 @@ indication:
       type: bool
       default: true
       description: "Enable display driver"
+    startup:
+      type: object
+      description: "Startup indication settings"
+      fields:
+        display:
+          type: bool
+          default: true
+          description: "Show hostname and load summary on display at startup"
 
 additional_sensors:
   type: object

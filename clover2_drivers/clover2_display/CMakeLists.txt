@@ -41,6 +41,11 @@ rclcpp_components_register_node(${PROJECT_NAME}_driver
   EXECUTABLE driver
 )
 
+install(
+  PROGRAMS examples/status_screen.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
 

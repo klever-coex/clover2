@@ -16,6 +16,8 @@ localization:
 indication:
   led_strip: true
   display: true
+  startup:
+    display: true
 additional_sensors:
   thermal_camera: false
   2d_lidar: false

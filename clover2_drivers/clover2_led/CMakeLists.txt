@@ -31,6 +31,7 @@ ament_auto_add_library(${PROJECT_NAME}_animation SHARED DIRECTORY "src/animation
 ament_auto_add_library(${PROJECT_NAME}_driver SHARED
   src/driver.cpp
   src/animation_server.cpp
+  src/startup_animation.cpp
 )
 target_link_libraries(${PROJECT_NAME}_driver
   ${PROJECT_NAME}_device

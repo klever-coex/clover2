@@ -12,8 +12,7 @@ from clover2_common import wait_future
 class DisplayClient:
     """Client for the onboard display."""
 
-    def __init__(self, node: Node, base_path: str = ""):
-        """Initialize the display client."""
+    def __init__(self, node: Node, base_path: str = "", timeout: float = 1.0):
         self._node = node
         self._logger = self._node.get_logger().get_child("display_client")
         self._base_path = base_path
@@ -30,11 +29,15 @@ class DisplayClient:
             GetDriverInfo, self._service("get_driver_info")
         )
 
-        self._update_driver_info()
+        self._update_driver_info(timeout)
 
     @property
     def valid(self) -> bool:
         return self._valid
+
+    @property
+    def image_topic(self) -> str:
+        return self._topic("image")
 
     @property
     def width(self) -> int:
@@ -64,20 +67,24 @@ class DisplayClient:
     def _service(self, name: str) -> str:
         return self._topic(name)
 
-    def _update_driver_info(self):
-        if not self._get_info_client.wait_for_service(1.0):
-            raise RuntimeError(
-                f"{self._get_info_client.srv_name} service not available"
+    def _update_driver_info(self, timeout: float = 1.0) -> None:
+        if not self._get_info_client.wait_for_service(timeout):
+            self._logger.warn(
+                f"{self._get_info_client.srv_name} service not available "
+                f"after {timeout:.1f} s"
             )
+            return
 
         result = wait_future(
-            self._get_info_client.call_async(GetDriverInfo.Request()), timeout=1.0
+            self._get_info_client.call_async(GetDriverInfo.Request()), timeout=timeout
         )
+
         if not result:
-            self._node.get_logger().error("Service did not respond")
+            self._logger.warn("Service did not respond")
             return
+
         if not result.success:
-            self._node.get_logger().error(f"`get_driver_info`: {result.message}")
+            self._logger.warn(f"`get_driver_info`: {result.message}")
             return
 
         self._width = result.width
