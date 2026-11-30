@@ -6,8 +6,8 @@ Flight modes define the control algorithms used by the flight controller and det
 
 1. Navigate to the `Vehicle Configuration` panel.
 2. Select `Flight Modes` from the left-hand menu.
-3. In the `Mode Channel` field, select the channel used to toggle between modes. Recommended: Assign the SwC switch (Channel 6).
-4. To ensure safety, assign the SwA switch to the Emergency Kill Switch Channel.
+3. In the `Mode Channel` field, select the channel used to toggle between modes. Recommended: Assign the SC switch (`Channel 7`).
+4. To ensure safety, assign the SD switch (`Channel 8`) to the Emergency Kill Switch Channel.
 5. Assign specific flight modes to the different switch positions in the `Flight Mode 1–6` fields.
 
 Recommended Mode Mapping:
