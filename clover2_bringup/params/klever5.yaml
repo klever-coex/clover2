@@ -52,9 +52,3 @@
       height: 64
       max_fps: 10.0
       supported_encodings: ["mono8"]
-
-/**/status_screen:
-  ros__parameters:
-    update_period: 1.0
-    wait_timeout: 30.0
-    thermal_zone: 0
