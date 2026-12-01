@@ -6,6 +6,7 @@
 #include <rclcpp/create_timer.hpp>
 
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <exception>
 #include <functional>
@@ -36,7 +37,8 @@ struct pending_service_reply {
     explicit pending_service_reply(deferred_reply response)
         : reply(std::move(response)) {}
 
-    // Call while holding mutex so timeout and service response can only reply once.
+    // Call while holding mutex so timeout and service response can only reply
+    // once.
     std::optional<deferred_reply> take_reply() {
         if (!reply) {
             return std::nullopt;
@@ -169,12 +171,13 @@ void calibration_server::on_initialize() {
 void calibration_server::handle_apply(
     http::core::request_context ctx,
     http::endpoint::deferred_reply<apply_response> reply) {
+    const auto id = ctx.param<std::string>("id");
+    const auto logger = get_logger();
     if (!m_calibration_client) {
         reply.error_json(500, "Calibration client is not initialized");
         return;
     }
-    const auto session =
-        m_calibration_client->find_session(ctx.param<std::string>("id"));
+    const auto session = m_calibration_client->find_session(id);
     if (!session) {
         reply.error_json(404, "Calibration session not found");
         return;
@@ -184,14 +187,15 @@ void calibration_server::handle_apply(
         return;
     }
     if (!session->apply_service_is_ready()) {
-        reply.error_json(503, "Camera set_camera_info service is not available");
+        reply.error_json(503,
+                         "Camera set_camera_info service is not available");
         return;
     }
 
     auto pending = std::make_shared<pending_apply>(reply);
     pending->timer = rclcpp::create_wall_timer(
         m_finish_timeout,
-        [weak = std::weak_ptr<pending_apply>(pending), session]() {
+        [weak = std::weak_ptr<pending_apply>(pending), session, logger, id]() {
             if (auto state = weak.lock()) {
                 std::lock_guard<std::mutex> lock(state->mutex);
                 auto response = state->take_reply();
@@ -199,7 +203,9 @@ void calibration_server::handle_apply(
                 if (state->request_id) {
                     session->remove_pending_apply_request(*state->request_id);
                 }
-                response->error_json(504, "Timed out waiting for camera response");
+                RCLCPP_WARN(logger, "Apply timed out: session=%s", id.c_str());
+                response->error_json(504,
+                                     "Timed out waiting for camera response");
             }
         },
         m_calibration_group, m_node_context->get_node_base_interface().get(),
@@ -208,32 +214,36 @@ void calibration_server::handle_apply(
     std::lock_guard<std::mutex> lock(pending->mutex);
     try {
         const auto sent = session->apply(
-            [pending, session](apply_client::SharedFuture future) {
-                (void)session;
+            [pending, session, logger, id](apply_client::SharedFuture future) {
+                (void)session;  // Keep the session and its ROS client alive.
                 std::lock_guard<std::mutex> callback_lock(pending->mutex);
                 auto http_reply = pending->take_reply();
                 if (!http_reply) return;
                 try {
                     const auto service_response = future.get();
-                    (*http_reply)(*service_response,
-                                  service_response->success ? 200 : 409);
-                } catch (const std::exception&) {
-                    http_reply->error_json(
-                        500, "Failed to receive camera response");
+                    const auto status = service_response->success ? 200 : 409;
+                    (*http_reply)(*service_response, status);
+                } catch (const std::exception& error) {
+                    RCLCPP_ERROR(logger, "Apply receive failed: session=%s error=%s",
+                                 id.c_str(), error.what());
+                    http_reply->error_json(500,
+                                           "Failed to receive camera response");
                 }
             });
         pending->request_id = sent.request_id;
         pending->timer->reset();
     } catch (const std::exception& error) {
-        pending->timer->cancel();
         if (pending->request_id) {
             session->remove_pending_apply_request(*pending->request_id);
         }
-        RCLCPP_ERROR(get_logger(), "Failed to apply calibration: %s", error.what());
-        if (pending->reply) {
-            auto response = std::move(pending->reply);
-            pending->reply.reset();
-            response->error_json(500, "Failed to send camera set_camera_info request");
+        RCLCPP_ERROR(
+            logger,
+            "Apply send failed: session=%s request_id=%" PRId64
+            " error=%s http_status=500",
+            id.c_str(), pending->request_id.value_or(-1), error.what());
+        if (auto response = pending->take_reply()) {
+            response->error_json(
+                500, "Failed to send camera set_camera_info request");
         }
     }
 }

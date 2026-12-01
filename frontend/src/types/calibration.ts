@@ -41,6 +41,29 @@ export interface CameraInfo {
   };
 }
 
+export function parseCameraInfo(value: unknown): CameraInfo | null {
+  const record = (item: unknown): item is Record<string, unknown> =>
+    typeof item === 'object' && item !== null && !Array.isArray(item);
+  const uint = (item: unknown): item is number =>
+    typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 0xffffffff;
+  const numbers = (item: unknown, length?: number): item is number[] =>
+    Array.isArray(item) && (length === undefined || item.length === length) &&
+    item.every((number) => typeof number === 'number' && Number.isFinite(number));
+
+  if (!record(value) || !record(value.header) || !record(value.header.stamp) || !record(value.roi)) return null;
+  const { header, roi } = value;
+  const stamp = header.stamp as Record<string, unknown>;
+  if (typeof header.frame_id !== 'string' || typeof stamp.sec !== 'number' ||
+      !Number.isInteger(stamp.sec) || stamp.sec < -0x80000000 || stamp.sec > 0x7fffffff ||
+      !uint(stamp.nanosec) || stamp.nanosec >= 1_000_000_000 ||
+      !uint(value.width) || !uint(value.height) || typeof value.distortion_model !== 'string' ||
+      !numbers(value.d) || !numbers(value.k, 9) || !numbers(value.r, 9) || !numbers(value.p, 12) ||
+      !uint(value.binning_x) || !uint(value.binning_y) ||
+      !uint(roi.x_offset) || !uint(roi.y_offset) || !uint(roi.width) || !uint(roi.height) ||
+      typeof roi.do_rectify !== 'boolean') return null;
+  return value as unknown as CameraInfo;
+}
+
 export interface CalibrationResult {
   success: boolean;
   camera_info: CameraInfo;
