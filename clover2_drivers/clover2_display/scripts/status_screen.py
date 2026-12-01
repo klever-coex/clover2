@@ -197,9 +197,10 @@ class StatusScreen(Node):
         block the executor. Sets ``finished`` when the node should exit.
         """
         try:
-            base = self.get_namespace().rstrip("/")
             display = DisplayClient(
-                self, base_path=f"{base}/display", timeout=self._wait_timeout
+                self,
+                base_path=self.get_namespace().rstrip("/"),
+                timeout=self._wait_timeout,
             )
 
             if not display.valid:

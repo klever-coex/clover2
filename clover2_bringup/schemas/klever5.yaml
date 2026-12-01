@@ -72,23 +72,24 @@ indication:
       type: bool
       default: true
       description: "Enable LED Strip driver"
-    display:
+
+display:
+  type: object
+  description: "Display settings"
+  fields:
+    enable:
       type: bool
       default: true
       description: "Enable display driver"
-    display_driver:
+    driver:
       type: str
       enum: ["ssd1306_i2c", "mock"]
       default: "ssd1306_i2c"
       description: "Display device driver"
-    startup:
-      type: object
-      description: "Startup indication settings"
-      fields:
-        display:
-          type: bool
-          default: true
-          description: "Show hostname and load summary on display at startup"
+    status_screen:
+      type: bool
+      default: true
+      description: "Show hostname and load summary on display at startup"
 
 additional_sensors:
   type: object

@@ -15,10 +15,10 @@ localization:
     enable: true
 indication:
   led_strip: true
-  display: true
-  display_driver: ssd1306_i2c
-  startup:
-    display: true
+display:
+  enable: true
+  driver: ssd1306_i2c
+  status_screen: true
 additional_sensors:
   thermal_camera: false
   2d_lidar: false
