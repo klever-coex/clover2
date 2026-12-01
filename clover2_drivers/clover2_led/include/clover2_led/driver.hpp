@@ -46,6 +46,8 @@ private:
 
     void animation_timer_callback();
 
+    void start_startup_animation();
+
     double m_brightness_scale{1.0};
     std::string m_plugin_class;
     data::led_frame m_last_frame{};

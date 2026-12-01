@@ -35,11 +35,26 @@
     led_count: 80
     ws2812_spi:
       spi_device: "/dev/spidev0.0"
+    startup_animation: "rainbow"
+    startup_animation_period: 2.0
+    startup_animation_brightness: 1.0
+    startup_animation_duration: 0.0
 
 /**/display:
   ros__parameters:
-    device_plugin: "ssd1306_i2c"
+    # driver ("ssd1306_i2c" or "mock") is set from the launch file
     ssd1306_i2c:
       i2c_device: "/dev/i2c-1"
       resolution: "128x64"
       i2c_addres: 0x3C
+    mock:
+      width: 128
+      height: 64
+      max_fps: 10.0
+      supported_encodings: ["mono8"]
+
+/**/display/status_screen:
+  ros__parameters:
+    update_period: 1.0
+    wait_timeout: 30.0
+    thermal_zone: 0

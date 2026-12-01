@@ -4,12 +4,10 @@
 #include <clover2_led/animation_server.hpp>
 #include <clover2_led/data/led_frame.hpp>
 #include <clover2_led/exceptions.hpp>
+#include <clover2_led/startup_animation.hpp>
 
 // ROS2
 #include <rclcpp/rclcpp.hpp>
-
-#include <stdexcept>
-#include <string>
 
 namespace clover2_led {
 
@@ -51,6 +49,8 @@ driver::driver(const rclcpp::NodeOptions& options)
     } catch (const std::exception& e) {
         RCLCPP_ERROR(get_logger(), "Failed to load LED device plugin '%s': %s",
                      m_plugin_class.c_str(), e.what());
+
+        m_device.reset();
     }
 
     if (m_device) {
@@ -68,6 +68,8 @@ driver::driver(const rclcpp::NodeOptions& options)
                     "Animation system ready: led_count=%zu, max_fps=%.1f, "
                     "timer_period=%.1fms",
                     info.led_count, info.max_fps, period.count() * 1000.0);
+
+        start_startup_animation();
     }
 
     m_frame_sub = create_subscription<clover2_led_msgs::msg::LedFrame>(
@@ -102,6 +104,23 @@ driver::driver(const rclcpp::NodeOptions& options)
 }
 
 driver::~driver() = default;
+
+void driver::start_startup_animation() {
+    auto req = startup_animation::make_request(*this);
+    if (!req) {
+        return;
+    }
+
+    try {
+        req->brightness *= static_cast<float>(m_brightness_scale);
+        m_animation_server->start(*req);
+        RCLCPP_INFO(get_logger(), "Started startup animation: %s",
+                    req->animation_name.c_str());
+    } catch (const std::exception& e) {
+        RCLCPP_WARN(get_logger(), "Startup animation '%s' not started: %s",
+                    req->animation_name.c_str(), e.what());
+    }
+}
 
 void driver::on_frame(const clover2_led_msgs::msg::LedFrame& msg) {
     if (!m_device) {

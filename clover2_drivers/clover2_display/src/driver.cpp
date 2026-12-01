@@ -10,7 +10,7 @@ namespace clover2_display {
 driver::driver(const rclcpp::NodeOptions& options)
     : clover2_common::node("display_driver", options) {
     clover2_common::util::safe_declare_and_get(
-        this, "device_plugin", std::string("ssd1306_i2c"), m_plugin_class);
+        this, "driver", std::string("ssd1306_i2c"), m_plugin_class);
 
     try {
         auto node_context =
@@ -24,6 +24,8 @@ driver::driver(const rclcpp::NodeOptions& options)
         RCLCPP_ERROR(get_logger(),
                      "Failed to load display device plugin '%s': %s",
                      m_plugin_class.c_str(), e.what());
+
+        m_device.reset();
     }
 
     m_image_sub = create_subscription<sensor_msgs::msg::Image>(
