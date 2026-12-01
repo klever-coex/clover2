@@ -16,6 +16,7 @@ localization:
 indication:
   led_strip: true
   display: true
+  display_driver: ssd1306_i2c
   startup:
     display: true
 additional_sensors:

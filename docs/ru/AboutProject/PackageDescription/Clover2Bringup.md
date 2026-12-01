@@ -40,8 +40,10 @@ launch/
 | `localization.aruco_tracker.enable`     | `true`       | Запуск трекера ArUco-маркеров                       |
 | `localization.map_server.enable`        | `true`       | Запуск сервера карты                                |
 | `localization.map_server.map_filename`  | `example-1.yaml` | Файл карты                                      |
-| `indication.led_strip`                  | `false`      | Запуск LED-ленты                                    |
-| `indication.display`                    | `false`      | Запуск дисплея                                      |
+| `indication.led_strip`                  | `true`       | Запуск LED-ленты                                    |
+| `indication.display`                    | `true`       | Запуск дисплея                                      |
+| `indication.display_driver`             | `ssd1306_i2c` | Драйвер дисплея: `ssd1306_i2c` или `mock` (заглушка) |
+| `indication.startup.display`            | `true`       | Экран состояния на дисплее при запуске              |
 | `additional_sensors.2d_lidar`           | `false`      | Запуск 2D-лидара                                    |
 | `additional_sensors.thermal_camera`     | `false`      | Запуск тепловой камеры                              |
 | `sensing_pkg`                           | `clover2_bringup` | Пакет, из которого загружаются sensing launch-файлы |

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""Startup status screen for the onboard display.
+
+Shows hostname, CPU load, memory usage, SoC temperature and uptime.
+Yields the display to any other publisher on the display image topic.
+"""
 
 import dataclasses
 import socket
@@ -7,8 +12,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from clover2_display import DisplayClient
 import rclpy
+from clover2_display import DisplayClient
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 
@@ -20,7 +25,12 @@ THERMAL_ZONE = Path("/sys/class/thermal")
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 TITLE_SCALE = 0.45
 ROW_SCALE = 0.4
+TITLE_Y = 16
 ROW_STEP = 11
+ROW_TOP = TITLE_Y + ROW_STEP + 2
+
+DEFAULT_UPDATE_PERIOD = 1.0
+DEFAULT_WAIT_TIMEOUT = 30.0
 
 
 def _read_cpu_times(path: Path = PROC_STAT) -> list[int] | None:
@@ -38,6 +48,7 @@ def _read_cpu_times(path: Path = PROC_STAT) -> list[int] | None:
 
 
 def cpu_percent(prev: list[int] | None, cur: list[int] | None) -> float:
+    """Return CPU load in percent between two ``/proc/stat`` samples."""
     if not prev or not cur or len(prev) != len(cur):
         return 0.0
 
@@ -51,6 +62,7 @@ def cpu_percent(prev: list[int] | None, cur: list[int] | None) -> float:
 
 
 def mem_percent(path: Path = PROC_MEMINFO) -> float | None:
+    """Return used memory in percent, or ``None`` if unavailable."""
     try:
         info: dict[str, int] = {}
         with path.open() as f:
@@ -69,15 +81,16 @@ def mem_percent(path: Path = PROC_MEMINFO) -> float | None:
 
 
 def cpu_temp_c(zone: int = 0) -> float | None:
+    """Return SoC temperature in Celsius for the given thermal zone."""
     try:
-        raw = (THERMAL_ZONE /
-               f"thermal_zone{zone}" / "temp").read_text().strip()
+        raw = (THERMAL_ZONE / f"thermal_zone{zone}" / "temp").read_text().strip()
         return int(raw) / 1000.0
     except (OSError, ValueError):
         return None
 
 
 def uptime_sec(path: Path = PROC_UPTIME) -> int:
+    """Return system uptime in seconds, or ``0`` if unavailable."""
     try:
         return int(float(path.read_text().split()[0]))
     except (OSError, ValueError, IndexError):
@@ -85,6 +98,7 @@ def uptime_sec(path: Path = PROC_UPTIME) -> int:
 
 
 def format_uptime(seconds: int) -> str:
+    """Format uptime as ``H:MM:SS`` or ``Dd HH:MM`` when a day or more."""
     days, rem = divmod(max(seconds, 0), 86400)
     hours, rem = divmod(rem, 3600)
     minutes = rem // 60
@@ -94,6 +108,7 @@ def format_uptime(seconds: int) -> str:
 
 
 def fit_text(text: str, max_width: int, scale: float) -> str:
+    """Truncate ``text`` with an ellipsis so it fits into ``max_width``."""
     if cv2.getTextSize(text, FONT, scale, 1)[0][0] <= max_width:
         return text
 
@@ -105,6 +120,8 @@ def fit_text(text: str, max_width: int, scale: float) -> str:
 
 @dataclasses.dataclass(frozen=True)
 class StatusSample:
+    """One reading of the system metrics shown on the status screen."""
+
     hostname: str
     cpu_percent: float
     mem_percent: float | None
@@ -121,6 +138,7 @@ class StatusSample:
 
 
 def render(sample: StatusSample, width: int, height: int) -> np.ndarray:
+    """Render a sample into a ``mono8`` canvas of the given size."""
     canvas = np.zeros((height, width), dtype=np.uint8)
 
     def put(text: str, y: int, scale: float) -> None:
@@ -135,18 +153,35 @@ def render(sample: StatusSample, width: int, height: int) -> np.ndarray:
             cv2.LINE_8,
         )
 
-    put(sample.hostname, 16, TITLE_SCALE)
+    put(sample.hostname, TITLE_Y, TITLE_SCALE)
     for i, row in enumerate(sample.rows()):
-        put(row, 29 + i * ROW_STEP, ROW_SCALE)
+        y = ROW_TOP + i * ROW_STEP
+        if y >= height:
+            break
+        put(row, y, ROW_SCALE)
 
     return canvas
 
 
 class StatusScreen(Node):
+    """Node that periodically sends the status screen to the display driver."""
+
     def __init__(self) -> None:
+        """Declare parameters and read the hostname."""
         super().__init__("status_screen")
 
+        self.declare_parameter("update_period", DEFAULT_UPDATE_PERIOD)
+        self.declare_parameter("wait_timeout", DEFAULT_WAIT_TIMEOUT)
         self.declare_parameter("thermal_zone", 0)
+
+        self._period = float(self.get_parameter("update_period").value)
+        if self._period <= 0.0:
+            self.get_logger().warn(
+                f"update_period must be > 0, using {DEFAULT_UPDATE_PERIOD}"
+            )
+            self._period = DEFAULT_UPDATE_PERIOD
+
+        self._wait_timeout = float(self.get_parameter("wait_timeout").value)
         self._zone = int(self.get_parameter("thermal_zone").value)
 
         self._hostname = socket.gethostname()
@@ -156,21 +191,36 @@ class StatusScreen(Node):
         self.finished = False
 
     def connect(self) -> None:
-        base = self.get_namespace().rstrip("/")
-        self._display = DisplayClient(
-            self, base_path=f"{base}/display", timeout=30.0
-        )
+        """Wait for the display driver and start the update timer.
 
-        if not self._display.valid:
+        Runs on a background thread so that waiting for the driver does not
+        block the executor. Sets ``finished`` when the node should exit.
+        """
+        try:
+            base = self.get_namespace().rstrip("/")
+            display = DisplayClient(
+                self, base_path=f"{base}/display", timeout=self._wait_timeout
+            )
+
+            if not display.valid:
+                self.finished = True
+                return
+
+            self._prev_cpu = _read_cpu_times()
+
+            self._display = display
+            self._timer = self.create_timer(self._period, self._on_timer)
+            self.get_logger().info(
+                f"Status screen started: {display.width}x{display.height}, "
+                f"period {self._period:.2f} s"
+            )
+        except Exception as e:
+            self.get_logger().error(f"Status screen failed to start: {e}")
             self.finished = True
-            return
 
-        period = 0.5
-        self._timer = self.create_timer(period, self._on_timer)
-        self.get_logger().info(
-            f"Status screen started: {self._display.width}x{self._display.height}, "
-            f"period {period:.2f} s"
-        )
+    def stop(self) -> None:
+        """Ask the node to exit; safe to call from any thread."""
+        self.finished = True
 
     def _collect(self) -> StatusSample:
         current = _read_cpu_times()
@@ -190,6 +240,10 @@ class StatusScreen(Node):
             return
 
         if self.count_publishers(self._display.image_topic) > 1:
+            self.get_logger().warn(
+                "Another publisher detected on "
+                f"'{self._display.image_topic}', stopping status screen"
+            )
             self.destroy_timer(self._timer)
             self._timer = None
             self.finished = True
@@ -203,21 +257,25 @@ class StatusScreen(Node):
 
 
 def main(args=None) -> None:
+    """Run the status screen node until it yields or is shut down."""
     rclpy.init(args=args)
     executor = SingleThreadedExecutor()
+    node = StatusScreen()
+    executor.add_node(node)
+
+    connect_thread = threading.Thread(target=node.connect, daemon=True)
+    connect_thread.start()
 
     try:
-        node = StatusScreen()
-        executor.add_node(node)
-
-        threading.Thread(target=node.connect, daemon=True).start()
         while not node.finished:
             executor.spin_once(timeout_sec=0.2)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        node.stop()
+        connect_thread.join(timeout=2.0)
         executor.shutdown()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

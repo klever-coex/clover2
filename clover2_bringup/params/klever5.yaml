@@ -42,7 +42,7 @@
 
 /**/display:
   ros__parameters:
-    # driver: "ssd1306_i2c" - sets from launch file
+    # driver ("ssd1306_i2c" or "mock") is set from the launch file
     ssd1306_i2c:
       i2c_device: "/dev/i2c-1"
       resolution: "128x64"

@@ -76,6 +76,11 @@ indication:
       type: bool
       default: true
       description: "Enable display driver"
+    display_driver:
+      type: str
+      enum: ["ssd1306_i2c", "mock"]
+      default: "ssd1306_i2c"
+      description: "Display device driver"
     startup:
       type: object
       description: "Startup indication settings"

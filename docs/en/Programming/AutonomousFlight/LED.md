@@ -70,10 +70,24 @@ Each element in the leds list specifies an individual LED's color using the (r, 
 
 `Python` uses zero-based indexing, so `leds[4]` refers to the fifth LED on the strip.
 
+## Startup Animation
+
+On startup, the LED driver can start an animation by itself — for example, a rainbow that shows the stack is running. The animation is configured with the driver parameters in `params/klever5.yaml` (node `led_strip`):
+
+| Parameter                       | Default | Description                                                             |
+| ------------------------------- | ------- | ----------------------------------------------------------------------- |
+| `startup_animation`             | `""`    | Animation name (`rainbow`, `blink`, `solid_color`). Empty string — off  |
+| `startup_animation_period`      | `2.0`   | Period of one animation cycle, seconds                                  |
+| `startup_animation_brightness`  | `1.0`   | Animation brightness from `0.0` to `1.0`. Multiplied by `brightness_scale` |
+| `startup_animation_duration`    | `0.0`   | Animation duration, seconds. `0.0` — until the first command from the user |
+
+:::{note}
+The startup animation is a regular animation: it stops as soon as a program sends any command to the strip (an animation, a fill or a frame). The brightness of user commands does not affect it.
+:::
+
 ## Example: Demonstrating Effects
 
 In this example, the program executes several LED effects in sequence: a rainbow animation, a blinking effect, and a three-color transition.
-
 ```python
 import time
 from clover2 import Clover2

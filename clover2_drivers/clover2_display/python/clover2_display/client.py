@@ -13,6 +13,7 @@ class DisplayClient:
     """Client for the onboard display."""
 
     def __init__(self, node: Node, base_path: str = "", timeout: float = 1.0):
+        """Connect to the driver."""
         self._node = node
         self._logger = self._node.get_logger().get_child("display_client")
         self._base_path = base_path

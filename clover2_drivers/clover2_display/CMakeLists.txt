@@ -42,7 +42,7 @@ rclcpp_components_register_node(${PROJECT_NAME}_driver
 )
 
 install(
-  PROGRAMS examples/status_screen.py
+  PROGRAMS scripts/status_screen.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
