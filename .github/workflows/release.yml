@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   prepare-release:
-    if: startsWith(github.ref, 'refs/heads/support/') || github.ref == 'refs/heads/master' || inputs.dry_run
+    if: github.ref == 'refs/heads/master' || inputs.dry_run
     environment: release
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +50,6 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           BUMP: ${{ inputs.bump }}
           PROMOTE_RC: ${{ inputs.promote_rc }}
-          GITHUB_REF: ${{ github.ref }}
         run: |
           VM="clover2 version --root ."
 
@@ -64,12 +63,6 @@ jobs:
             echo "Promoting ${RC_TAG}; commits included after it:"
             git log --oneline "${RC_TAG}..HEAD" || true
           else
-            CURRENT=$($VM compose --mode develop --field base_version)
-            if [[ "$GITHUB_REF" == "refs/heads/master" ]] && [[ -n "$(git tag --list "v${CURRENT}-rc.*")" ]]; then
-              echo "RC series for v${CURRENT} already exists;" >&2
-              echo "run with promote_rc=true, or cut a new rc (channel=pre-release)" >&2
-              exit 1
-            fi
             BUMP_JSON=$($VM bump "$BUMP" --json)
           fi
           echo "prepare: ${BUMP_JSON}"
@@ -107,22 +100,8 @@ jobs:
 
           git tag -a "${TAG}" -m "Release ${TAG}"
 
-          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin "HEAD:master"
           git push origin "refs/tags/${TAG}"
-
-      - name: Create support branch
-        if: ${{ !inputs.dry_run && inputs.channel == 'stable' }}
-        env:
-          TAG: ${{ steps.prepare.outputs.tag }}
-        run: |
-          VERSION="${TAG#v}"
-          BRANCH="support/$(echo "${VERSION}" | cut -d. -f1-2)"
-
-          if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" > /dev/null; then
-            echo "Branch ${BRANCH} already exists, skipping"
-          else
-            git push origin "HEAD:refs/heads/${BRANCH}"
-          fi
 
       - name: Create GitHub Release
         if: ${{ !inputs.dry_run }}
