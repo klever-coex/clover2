@@ -14,6 +14,7 @@
     <arg name="front_camera.enable" default="false" />
 
     <arg name="indication.led_strip" default="true" />
+    <arg name="indication.led_count" default="100" />
 
     <arg name="display.enable" default="true" />
     <arg name="display.driver" default="ssd1306_i2c" /> <!-- mock or ssd1306_i2c -->
@@ -105,6 +106,7 @@
         <arg name="ns" value="$(var root_ns)" />
 
         <arg name="led_strip" value="$(var indication.led_strip)" />
+        <arg name="led_count" value="$(var indication.led_count)"/>
         <arg name="params_file" value="$(var params_file)" />
     </include>
 
