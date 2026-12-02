@@ -15,6 +15,7 @@ localization:
     enable: true
 indication:
   led_strip: true
+  led_count: 100
 display:
   enable: true
   driver: ssd1306_i2c

@@ -31,10 +31,10 @@
 /**/led_strip:
   ros__parameters:
     device_plugin: "ws2812_spi"
-    brightness_scale: 0.5
-    led_count: 80
     ws2812_spi:
       spi_device: "/dev/spidev0.0"
+    brightness_scale: 0.5
+    # led_count default 100 set from the launch file
     startup_animation: "rainbow"
     startup_animation_period: 2.0
     startup_animation_brightness: 1.0
