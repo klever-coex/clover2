@@ -3,6 +3,7 @@
 // clover2
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
+#include <action_msgs/srv/cancel_goal.hpp>
 #include <sensor_msgs/srv/set_camera_info.hpp>
 
 // ROS2
@@ -13,6 +14,7 @@
 
 // STL
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -38,6 +40,8 @@ public:
     using feedback_callback = action_client::FeedbackCallback;
     using result_callback = action_client::ResultCallback;
     using finish_client = rclcpp::Client<finish_calibration>;
+    using cancel_calibration = action_msgs::srv::CancelGoal;
+    using cancel_client = rclcpp::Client<cancel_calibration>;
     using set_camera_info = sensor_msgs::srv::SetCameraInfo;
     using apply_client = rclcpp::Client<set_camera_info>;
     class session {
@@ -68,6 +72,8 @@ public:
         }
 
         std::string camera_namespace() const { return m_camera_namespace; }
+
+        std::string calibration_method() const { return m_calibration_method; }
 
         finish_client::SharedFutureAndRequestId finish(
             finish_client::CallbackType callback) const {
@@ -129,10 +135,11 @@ public:
         explicit session(
             rclcpp::Client<finish_calibration>::SharedPtr finish_client,
             apply_client::SharedPtr apply_client,
-            std::string camera_namespace)
+            std::string camera_namespace, std::string calibration_method)
             : m_finish_client(std::move(finish_client))
             , m_apply_client(std::move(apply_client))
-            , m_camera_namespace(std::move(camera_namespace)) {}
+            , m_camera_namespace(std::move(camera_namespace))
+            , m_calibration_method(std::move(calibration_method)) {}
 
         void set_feedback(std::shared_ptr<const feedback_type> feedback) {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -152,6 +159,7 @@ public:
         rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
         apply_client::SharedPtr m_apply_client;
         const std::string m_camera_namespace;
+        const std::string m_calibration_method;
         mutable std::mutex m_mutex;
         std::string m_goal_id;
         std::shared_ptr<const feedback_type> m_feedback;
@@ -168,6 +176,12 @@ public:
         , m_callback_group(std::move(callback_group))
         , m_action_client(rclcpp_action::create_client<calibrate_camera>(
               node, make_name(base_path, "calibrate"), callback_group))
+        , m_cancel_client(rclcpp::create_client<cancel_calibration>(
+              node->get_node_base_interface(), node->get_node_graph_interface(),
+              node->get_node_services_interface(),
+              make_name(make_name(base_path, "calibrate"),
+                        "_action/cancel_goal"),
+              rclcpp::ServicesQoS(), m_callback_group))
         , m_finish_client(rclcpp::create_client<finish_calibration>(
               node->get_node_base_interface(), node->get_node_graph_interface(),
               node->get_node_services_interface(),
@@ -187,7 +201,7 @@ public:
                         m_node_base, m_node_graph, m_node_services,
                         goal.camera_namespace + "/set_camera_info",
                         rclcpp::ServicesQoS(), m_callback_group),
-                    goal.camera_namespace));
+                    goal.camera_namespace, goal.calibration_method));
         {
             std::lock_guard<std::mutex> lock(m_sessions_mutex);
             m_sessions.push_back(calibration_session);
@@ -265,7 +279,59 @@ public:
         return nullptr;
     }
 
+    cancel_client::SharedFutureAndRequestId cancel(
+        const std::shared_ptr<session>& calibration_session,
+        cancel_client::CallbackType callback) const {
+        if (!calibration_session) {
+            throw std::invalid_argument("Calibration session must not be null");
+        }
+        if (!callback) {
+            throw std::invalid_argument("Cancel callback must not be empty");
+        }
+        if (!cancel_service_is_ready()) {
+            throw std::runtime_error("Calibration cancel service is not available");
+        }
+
+        auto request = std::make_shared<cancel_calibration::Request>();
+        request->goal_info.goal_id.uuid =
+            goal_uuid_from_string(calibration_session->goal_id());
+        return m_cancel_client->async_send_request(request, std::move(callback));
+    }
+
+    bool cancel_service_is_ready() const {
+        return m_cancel_client->service_is_ready();
+    }
+
+    bool remove_pending_cancel_request(std::int64_t request_id) const {
+        return m_cancel_client->remove_pending_request(request_id);
+    }
+
 private:
+    static rclcpp_action::GoalUUID goal_uuid_from_string(const std::string& id) {
+        rclcpp_action::GoalUUID uuid{};
+        std::string hex;
+        hex.reserve(uuid.size() * 2);
+        for (const char ch : id) {
+            if (ch != '-') {
+                hex.push_back(ch);
+            }
+        }
+        if (hex.size() != uuid.size() * 2) {
+            throw std::invalid_argument("Calibration goal ID is not a UUID");
+        }
+
+        for (std::size_t i = 0; i < uuid.size(); ++i) {
+            unsigned int byte = 0;
+            const auto* begin = hex.data() + i * 2;
+            const auto [end, error] = std::from_chars(begin, begin + 2, byte, 16);
+            if (error != std::errc{} || end != begin + 2 || byte > 0xff) {
+                throw std::invalid_argument("Calibration goal ID is not a UUID");
+            }
+            uuid[i] = static_cast<uint8_t>(byte);
+        }
+        return uuid;
+    }
+
     void complete_session(const std::shared_ptr<session>& target) {
         std::lock_guard<std::mutex> lock(m_sessions_mutex);
         const auto it = std::find(m_sessions.begin(), m_sessions.end(), target);
@@ -296,6 +362,7 @@ private:
     rclcpp::node_interfaces::NodeServicesInterface::SharedPtr m_node_services;
     rclcpp::CallbackGroup::SharedPtr m_callback_group;
     action_client::SharedPtr m_action_client;
+    cancel_client::SharedPtr m_cancel_client;
     rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
     mutable std::mutex m_sessions_mutex;
     std::list<std::shared_ptr<session>> m_sessions;

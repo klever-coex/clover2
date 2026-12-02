@@ -51,9 +51,17 @@ struct calibration_accepted {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_accepted, goal_id)
 
+struct calibration_cancelled {
+    bool accepted;
+    std::string message;
+};
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_cancelled, accepted, message)
+
 struct calibration_status {
     std::string goal_id;
     std::string camera_namespace;
+    std::string calibration_method;
     std::string state = "active";
     std::optional<clover2_camera_utils_msgs::action::CalibrateCamera::Feedback>
         feedback;
@@ -62,6 +70,7 @@ struct calibration_status {
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(calibration_status, goal_id,
-                                   camera_namespace, state, feedback, result)
+                                   camera_namespace, calibration_method, state,
+                                   feedback, result)
 
 }  // namespace clover2_http_plugins::data

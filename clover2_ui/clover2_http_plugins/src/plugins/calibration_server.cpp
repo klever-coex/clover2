@@ -22,6 +22,8 @@ namespace http = clover2_http::http;
 using calibration_client = clover2_camera_utils::calibration_client;
 using calibration_goal = calibration_client::calibrate_camera::Goal;
 using finish_response = calibration_client::finish_calibration::Response;
+using cancel_response = calibration_client::cancel_calibration::Response;
+using cancel_http_response = data::calibration_cancelled;
 using apply_response = sensor_msgs::srv::SetCameraInfo::Response;
 using apply_client = calibration_client::apply_client;
 using data::calibration_accepted;
@@ -58,6 +60,8 @@ struct pending_service_reply {
 };
 
 using pending_finish = pending_service_reply<finish_response>;
+using pending_cancel =
+    pending_service_reply<cancel_http_response>;
 using pending_apply = pending_service_reply<apply_response>;
 
 }  // namespace
@@ -81,6 +85,9 @@ private:
 
     void handle_finish(http::core::request_context ctx,
                        http::endpoint::deferred_reply<finish_response> reply);
+
+    void handle_cancel(http::core::request_context ctx,
+                       http::endpoint::deferred_reply<cancel_http_response> reply);
 
     void handle_apply(http::core::request_context ctx,
                       http::endpoint::deferred_reply<apply_response> reply);
@@ -162,10 +169,83 @@ void calibration_server::on_initialize() {
         std::bind(&calibration_server::handle_finish, this,
                   std::placeholders::_1, std::placeholders::_2));
 
+    m_server->post<void, cancel_http_response>(
+        "/api/camera/calibration/sessions/{id}/cancel",
+        std::bind(&calibration_server::handle_cancel, this,
+                  std::placeholders::_1, std::placeholders::_2));
+
     m_server->post<void, apply_response>(
         "/api/camera/calibration/sessions/{id}/apply",
         std::bind(&calibration_server::handle_apply, this,
                   std::placeholders::_1, std::placeholders::_2));
+}
+
+void calibration_server::handle_cancel(
+    http::core::request_context ctx,
+    http::endpoint::deferred_reply<cancel_http_response> reply) {
+    if (!m_calibration_client) {
+        reply.error_json(500, "Calibration client is not initialized");
+        return;
+    }
+    const auto session = m_calibration_client->find_session(
+        ctx.param<std::string>("id"));
+    if (!session) {
+        reply.error_json(404, "Calibration session not found");
+        return;
+    }
+    if (session->result()) {
+        reply.error_json(409, "Calibration session has already completed");
+        return;
+    }
+    if (!m_calibration_client->cancel_service_is_ready()) {
+        reply.error_json(503, "Calibration cancel service is not available");
+        return;
+    }
+
+    auto pending = std::make_shared<pending_cancel>(reply);
+    pending->timer = rclcpp::create_wall_timer(
+        m_finish_timeout,
+        [weak = std::weak_ptr<pending_cancel>(pending), client = m_calibration_client]() {
+            if (auto state = weak.lock()) {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (auto response = state->take_reply()) {
+                    if (state->request_id) {
+                        client->remove_pending_cancel_request(*state->request_id);
+                    }
+                    response->error_json(504, "Timed out waiting for calibration cancellation response");
+                }
+            }
+        }, m_calibration_group, m_node_context->get_node_base_interface().get(),
+        m_node_context->get_node_timers_interface().get(), false);
+
+    std::lock_guard<std::mutex> lock(pending->mutex);
+    try {
+        const auto request = m_calibration_client->cancel(
+            session, [pending](calibration_client::cancel_client::SharedFuture future) {
+                std::lock_guard<std::mutex> callback_lock(pending->mutex);
+                auto http_reply = pending->take_reply();
+                if (!http_reply) return;
+                try {
+                    const auto response = future.get();
+                    const bool accepted = response->return_code == cancel_response::ERROR_NONE &&
+                                          !response->goals_canceling.empty();
+                    (*http_reply)(cancel_http_response{
+                                      accepted,
+                                      accepted ? "Calibration cancellation accepted"
+                                               : "Calibration goal can no longer be canceled"},
+                                  accepted ? 202 : 409);
+                } catch (const std::exception&) {
+                    http_reply->error_json(500, "Failed to receive calibration cancellation response");
+                }
+            });
+        pending->request_id = request.request_id;
+        pending->timer->reset();
+    } catch (const std::exception& error) {
+        RCLCPP_ERROR(get_logger(), "Failed to cancel calibration: %s", error.what());
+        if (auto http_reply = pending->take_reply()) {
+            http_reply->error_json(500, "Failed to send calibration cancellation request");
+        }
+    }
 }
 
 void calibration_server::handle_apply(
@@ -367,6 +447,7 @@ calibration_status calibration_server::to_status(
     calibration_status response;
     response.goal_id = session.goal_id();
     response.camera_namespace = session.camera_namespace();
+    response.calibration_method = session.calibration_method();
     const auto result = session.result();
     if (const auto feedback = session.snapshot()) {
         response.feedback = *feedback;

@@ -314,12 +314,18 @@ void camera_calibration::complete_calibration(
     result->rms_reprojection_error = calibration_result->rms_reprojection_error;
     result->used_observations = static_cast<uint32_t>(
         calibration_session.m_sample_selector.observations().size());
+    const auto set_camera_info_client =
+        calibration_session.m_set_camera_info_client;
+    if (!set_camera_info_client || !set_camera_info_client->service_is_ready()) {
+        result->message =
+            "Calibration succeeded, but the camera set_camera_info service is "
+            "unavailable. The calculated parameters are available below and "
+            "can be applied when the service becomes available.";
+    }
 
     RCLCPP_INFO(get_logger(), "%s",
                 format_calibration_description(*result).c_str());
 
-    const auto set_camera_info_client =
-        calibration_session.m_set_camera_info_client;
     cleanup_session(goal_id);
     try {
         goal_handle->succeed(result);

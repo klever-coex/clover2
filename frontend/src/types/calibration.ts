@@ -77,6 +77,7 @@ export type CalibrationState = 'active' | 'succeeded' | 'failed' | 'canceled' | 
 export interface CalibrationStatus {
   goal_id: string;
   camera_namespace: string;
+  calibration_method: 'pinhole' | 'fisheye';
   state: CalibrationState;
   feedback: CalibrationFeedback | null;
   result: CalibrationResult | null;
@@ -88,6 +89,11 @@ export interface CalibrationApplyResponse {
 }
 
 export interface CalibrationFinishResponse {
+  accepted: boolean;
+  message: string;
+}
+
+export interface CalibrationCancelResponse {
   accepted: boolean;
   message: string;
 }

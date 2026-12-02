@@ -1,6 +1,7 @@
 import type {
   CalibrationAccepted,
   CalibrationApplyResponse,
+  CalibrationCancelResponse,
   CalibrationFinishResponse,
   CalibrationGoal,
   CalibrationStatus,
@@ -15,6 +16,7 @@ export interface CalibrationEndpoints {
   start(goal: CalibrationGoal): Promise<CalibrationAccepted>;
   finish(id: string): Promise<CalibrationFinishResponse>;
   apply(id: string): Promise<CalibrationApplyResponse>;
+  cancel(id: string): Promise<CalibrationCancelResponse>;
 }
 
 export function createCalibrationEndpoints(http: HttpCall): CalibrationEndpoints {
@@ -29,6 +31,9 @@ export function createCalibrationEndpoints(http: HttpCall): CalibrationEndpoints
     apply: (id) => http<CalibrationApplyResponse>(`${SESSIONS_PATH}/${encodeURIComponent(id)}/apply`, {
       method: 'POST',
       timeoutMs: 25_000,
+    }),
+    cancel: (id) => http<CalibrationCancelResponse>(`${SESSIONS_PATH}/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
     }),
   };
 }

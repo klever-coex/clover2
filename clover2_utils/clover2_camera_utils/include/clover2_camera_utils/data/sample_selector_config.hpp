@@ -19,9 +19,9 @@ struct sample_selector_config {
     feature_values required_ranges{
         .x = 0.7, .y = 0.7, .size = 0.5, .tilt_x = 0.8, .tilt_y = 0.6};
     feature_values minimum_progress{
-        .x = 0.7, .y = 0.7, .size = 0.9, .tilt_x = 0.9, .tilt_y = 0.9};
+        .x = 0.1, .y = 0.1, .size = 0.1, .tilt_x = 0.1, .tilt_y = 0.1};
     double duplicate_distance_threshold{
-        0.2};  ///< Maximum distance at which samples are considered duplicates.
+        0.1};  ///< Maximum distance at which samples are considered duplicates.
     size_t minimum_samples_for_completion{
         20};  ///< Minimum number of samples sufficient for calibration.
 

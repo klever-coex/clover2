@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2, Play, Square } from 'lucide-react';
+import { AlertCircle, CheckCircle2, LoaderCircle, Play, Square } from 'lucide-react';
 
 import { clover2Api } from '@/api/clover2.ts';
 import { MseVideoStream } from '@/components/video/MseVideoStream.tsx';
@@ -60,17 +60,19 @@ export function CalibrationPage() {
   const topics = useRosStore((s) => s.topics);
   const reloadTopics = useRosStore((s) => s.reloadTopics);
   const [cameraNamespace, setCameraNamespace] = useState('/main_camera/camera');
-  const [cameraTopic, setCameraTopic] = useState('');
+  const [cameraTopic, setCameraTopic] = useState('/main_camera/camera/camera_info');
   const [method, setMethod] = useState<'pinhole' | 'fisheye'>('pinhole');
   const [targetPath, setTargetPath] = useState('');
   const [imageTopic, setImageTopic] = useState('');
   const [sessions, setSessions] = useState<CalibrationStatus[]>([]);
   const [completedSessions, setCompletedSessions] = useState<CalibrationStatus[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sessionNumbers, setSessionNumbers] = useState<Record<string, number>>({});
   const [selectedStatus, setSelectedStatus] = useState<CalibrationStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyResult, setApplyResult] = useState<{
     sessionId: string;
@@ -94,10 +96,21 @@ export function CalibrationPage() {
   const refresh = useCallback(async () => {
     try {
       const listed = await clover2Api.calibration.sessions();
+      setSessionNumbers((current) => {
+        const next = { ...current };
+        let nextNumber = Math.max(0, ...Object.values(next)) + 1;
+        for (const session of listed) {
+          if (next[session.goal_id] === undefined) next[session.goal_id] = nextNumber++;
+        }
+        return next;
+      });
       const active = listed.filter((session) => session.state === 'active');
       const completed = listed.filter((session) => session.state !== 'active');
       setSessions(active);
       setCompletedSessions(completed);
+      setCancellingId((current) =>
+        current !== null && active.some((session) => session.goal_id === current) ? current : null,
+      );
       if (selectedId !== null) {
         try {
           const status = await clover2Api.calibration.status(selectedId);
@@ -136,7 +149,6 @@ export function CalibrationPage() {
         target_config_path: targetPath,
       });
       setSelectedId(accepted.goal_id);
-      setNotice(accepted.goal_id);
       await refresh();
     } catch (requestError) {
       setOperationError(requestError instanceof Error ? requestError.message : t('calibration.requestError'));
@@ -151,13 +163,32 @@ export function CalibrationPage() {
     setOperationError(null);
     setNotice(null);
     try {
-      const response = await clover2Api.calibration.finish(selectedId);
-      setNotice(response.message || (response.accepted ? t('calibration.finishAccepted') : ''));
+      await clover2Api.calibration.finish(selectedId);
+      setNotice(null);
       await refresh();
     } catch (requestError) {
       setOperationError(requestError instanceof Error ? requestError.message : t('calibration.requestError'));
     } finally {
       setFinishing(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (selectedId === null) return;
+    setCancellingId(selectedId);
+    setOperationError(null);
+    setNotice(null);
+    try {
+      const response = await clover2Api.calibration.cancel(selectedId);
+      if (!response.accepted) {
+        setCancellingId(null);
+        setOperationError(response.message || t('calibration.cancelRejected'));
+        return;
+      }
+      await refresh();
+    } catch (requestError) {
+      setCancellingId(null);
+      setOperationError(requestError instanceof Error ? requestError.message : t('calibration.requestError'));
     }
   };
 
@@ -222,21 +253,49 @@ export function CalibrationPage() {
           </Card>
           <Card>
             <CardHeader><CardTitle>{t('calibration.sessions')}</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              {sessions.length === 0 ? <EmptyState message={t('calibration.noSessions')} /> : sessions.map((session) => (
-                <button key={session.goal_id} type="button" onClick={() => { setSelectedId(session.goal_id); setSelectedStatus(session); }} className={`w-full rounded-row border p-3 text-left font-mono text-xs break-all hover:bg-muted ${session.goal_id === selectedId ? 'border-primary bg-muted' : 'border-border'}`}>{session.goal_id}</button>
-              ))}
+            <CardContent>
+              {sessions.length === 0 ? <EmptyState message={t('calibration.noSessions')} /> : (
+                <div className="flex flex-wrap gap-2">
+                  {sessions.map((session) => (
+                    <button
+                      key={session.goal_id}
+                      type="button"
+                      aria-label={t('calibration.sessionNumber', { number: sessionNumbers[session.goal_id] ?? '—' })}
+                      aria-pressed={session.goal_id === selectedId}
+                      onClick={() => { setSelectedId(session.goal_id); setSelectedStatus(session); }}
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-md border font-mono text-sm hover:bg-muted ${session.goal_id === selectedId ? 'border-primary bg-muted' : 'border-border'}`}
+                    >
+                      {t('calibration.sessionNumber', { number: sessionNumbers[session.goal_id] ?? '—' })}
+                    </button>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>{t('calibration.completedSessions')}</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              {completedSessions.length === 0 ? <EmptyState message={t('calibration.noCompletedSessions')} /> : completedSessions.map((session) => (
-                <button key={session.goal_id} type="button" onClick={() => { setSelectedId(session.goal_id); setSelectedStatus(session); }} className={`w-full rounded-row border p-3 text-left font-mono text-xs break-all hover:bg-muted ${session.goal_id === selectedId ? 'border-primary bg-muted' : 'border-border'}`}>
-                  <span className="block">{session.goal_id}</span>
-                  <span className="mt-1 block font-sans text-muted-foreground">{t(STATE_KEYS[session.state])}</span>
-                </button>
-              ))}
+            <CardContent>
+              {completedSessions.length === 0 ? <EmptyState message={t('calibration.noCompletedSessions')} /> : (
+                <div className="flex flex-wrap gap-2">
+                  {completedSessions.map((session) => {
+                    const number = t('calibration.sessionNumber', { number: sessionNumbers[session.goal_id] ?? '—' });
+                    const status = t(STATE_KEYS[session.state]);
+                    return (
+                      <button
+                        key={session.goal_id}
+                        type="button"
+                        aria-label={`${number}: ${status}`}
+                        aria-pressed={session.goal_id === selectedId}
+                        title={status}
+                        onClick={() => { setSelectedId(session.goal_id); setSelectedStatus(session); }}
+                        className={`flex size-10 shrink-0 items-center justify-center rounded-md border font-mono text-sm transition-colors ${session.goal_id === selectedId ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''} ${session.state === 'succeeded' ? 'border-green-500/50 bg-green-500/10 text-green-700 hover:bg-green-500/20 dark:text-green-400' : session.state === 'failed' ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20' : session.state === 'canceled' ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400' : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'}`}
+                      >
+                        {number}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
         </section>
@@ -256,20 +315,31 @@ export function CalibrationPage() {
             <CardHeader><CardTitle className="flex items-center gap-2">{selected.state === 'succeeded' ? <CheckCircle2 className="size-4 text-green-500" /> : selected.state === 'failed' ? <AlertCircle className="size-4 text-destructive" /> : null}{t(STATE_KEYS[selected.state])}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="font-mono text-xs break-all">{selected.goal_id}</div>
-              <div className="text-xs text-muted-foreground">{selected.camera_namespace}</div>
+              <div className="space-y-1 text-xs text-muted-foreground">
+                <div>{t('calibration.cameraNamespace')}: {selected.camera_namespace}</div>
+                <div>{t('calibration.method')}: {t(selected.calibration_method === 'fisheye' ? 'calibration.fisheye' : 'calibration.pinhole')}</div>
+              </div>
               {selected.feedback && <>
-                <div className="text-sm font-medium">{t('calibration.stage')}: {t(STAGE_KEYS[selected.feedback.stage] ?? 'calibration.stateUnknown')}</div>
-                <p className="text-sm text-muted-foreground">{selected.feedback.hint}</p>
+                {!selected.result && <div className="text-sm font-medium">{t('calibration.stage')}: {t(STAGE_KEYS[selected.feedback.stage] ?? 'calibration.stateUnknown')}</div>}
+                {!selected.result && <p className="text-sm text-muted-foreground">{selected.feedback.hint}</p>}
                 <p className="text-sm">{t('calibration.samples')}: {selected.feedback.accepted_samples}</p>
                 <div className="grid gap-3 sm:grid-cols-2">{PROGRESS_FIELDS.map(([label, field]) => <ProgressMetric key={field} label={t(`calibration.${label}` as TranslationKey)} value={selected.feedback![field]} />)}</div>
-                <p className="text-sm">{selected.feedback.data_sufficient ? t('calibration.dataSufficient') : t('calibration.dataInsufficient')}</p>
-                {selected.state === 'active' && <Button onClick={() => void finish()} disabled={finishing || !selected.feedback.data_sufficient}><Square />{finishing ? t('calibration.finishing') : t('calibration.finish')}</Button>}
+                {!selected.result && <p className="text-sm">{selected.feedback.data_sufficient ? t('calibration.dataSufficient') : t('calibration.dataInsufficient')}</p>}
+                {selected.state === 'active' && <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => void finish()} disabled={finishing || cancellingId !== null || !selected.feedback.data_sufficient}><Square />{finishing ? t('calibration.finishing') : t('calibration.finish')}</Button>
+                  <Button variant="outline" onClick={() => void cancel()} disabled={finishing || cancellingId !== null} aria-busy={cancellingId === selectedId}>
+                    {cancellingId === selectedId ? <LoaderCircle className="animate-spin text-primary" /> : <AlertCircle />}
+                    <span className={cancellingId === selectedId ? 'animate-pulse' : undefined}>
+                      {cancellingId === selectedId ? t('calibration.cancelling') : t('calibration.cancel')}
+                    </span>
+                  </Button>
+                </div>}
               </>}
               {selected.result && <div className="space-y-3 border-t border-border pt-4">
                 <h3 className="font-medium">{t('calibration.result')}</h3>
                 <p className="text-sm">{selected.result.success ? t('calibration.success') : t('calibration.failure')}</p>
-                {selected.result.message && <p className="text-sm text-muted-foreground">{selected.result.message}</p>}
-                <dl className="grid grid-cols-2 gap-2 text-sm"><dt>{t('calibration.rms')}</dt><dd>{selected.result.rms_reprojection_error}</dd><dt>{t('calibration.observations')}</dt><dd>{selected.result.used_observations}</dd></dl>
+                {selected.result.message && <div role={selected.result.success ? 'status' : 'alert'} className={`flex items-start gap-2 rounded-panel border p-3 text-sm ${selected.result.success ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'border-destructive/40 bg-destructive/10 text-destructive'}`}><AlertCircle className="mt-0.5 size-4 shrink-0" /><p>{selected.result.message.includes('set_camera_info service is unavailable') ? t('calibration.applyUnavailable') : selected.result.message}</p></div>}
+                <dl className="grid grid-cols-2 gap-2 text-sm"><dt>{t('calibration.rms')}</dt><dd>{selected.result.rms_reprojection_error.toFixed(2)}</dd><dt>{t('calibration.observations')}</dt><dd>{selected.result.used_observations}</dd></dl>
                 <details><summary className="cursor-pointer text-sm font-medium">{t('calibration.cameraInfo')}</summary><pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">{JSON.stringify(selected.result.camera_info, null, 2)}</pre></details>
                 {selected.state === 'succeeded' && selected.result.success && <Button onClick={() => void apply()} disabled={applying}><CheckCircle2 />{applying ? t('calibration.applying') : t('calibration.apply')}</Button>}
                 {applyResult?.sessionId === selected.goal_id && <div

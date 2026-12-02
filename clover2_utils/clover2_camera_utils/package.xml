@@ -14,6 +14,7 @@
   <depend>nlohmann-json-dev</depend>
   <depend>clover2_common</depend>
   <depend>clover2_camera_utils_msgs</depend>
+  <depend>action_msgs</depend>
   <depend>cv_bridge</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>

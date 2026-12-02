@@ -69,6 +69,7 @@
     "start": "Start calibration",
     "starting": "Starting…",
     "sessions": "Active sessions",
+    "sessionNumber": "{{number}}",
     "completedSessions": "Completed sessions",
     "noSessions": "No active sessions",
     "noCompletedSessions": "No completed sessions yet",
@@ -81,6 +82,10 @@
     "dataInsufficient": "Move the target to collect more data",
     "finish": "Finish calibration",
     "finishing": "Waiting for result…",
+    "cancel": "Cancel calibration",
+    "cancelling": "Canceling…",
+    "cancelAccepted": "Cancellation request accepted",
+    "cancelRejected": "This session can no longer be canceled",
     "finishAccepted": "Finish request accepted",
     "apply": "Apply to camera",
     "applying": "Applying…",
@@ -108,7 +113,8 @@
     "progressSize": "Size coverage",
     "progressTiltX": "Tilt X",
     "progressTiltY": "Tilt Y",
-    "requestError": "Calibration server request failed"
+    "requestError": "Calibration server request failed",
+    "applyUnavailable": "Calibration succeeded, but the camera set_camera_info service is unavailable. The calculated parameters are shown below and can be applied when the service becomes available."
   },
   "map": {
     "title": "ArUco Map",
