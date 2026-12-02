@@ -38,6 +38,10 @@ runs:
       shell: bash
       run: echo "CACHE_EPOCH=$(cat docker/cache-epoch)" >> "$GITHUB_OUTPUT"
 
+    - id: epoch
+      shell: bash
+      run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
     - name: Build (no push) ${{ inputs.target }}
       if: ${{ inputs.push != 'true' }}
       uses: docker/bake-action@v7
@@ -55,6 +59,7 @@ runs:
           BUILD_MODE=${{ inputs.build-mode }}
           CLOVER2_GIT_HASH=${{ inputs.git-hash }}
           CLOVER2_VERSION=${{ inputs.version }}
+          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.SOURCE_DATE_EPOCH }}
 
     - name: Build and push ${{ inputs.target }}
       if: ${{ inputs.push == 'true' }}
@@ -73,3 +78,4 @@ runs:
           BUILD_MODE=${{ inputs.build-mode }}
           CLOVER2_GIT_HASH=${{ inputs.git-hash }}
           CLOVER2_VERSION=${{ inputs.version }}
+          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.SOURCE_DATE_EPOCH }}

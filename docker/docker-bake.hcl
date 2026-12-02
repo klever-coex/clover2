@@ -1,6 +1,11 @@
 variable "BUILD_MODE" { }
 variable "REGISTRY" { }
 
+variable "SOURCE_DATE_EPOCH" {
+  type    = number
+  default = 1796247404
+}
+
 variable "CLOVER2_VERSION" { }
 variable "CLOVER2_GIT_HASH" { }
 
@@ -15,6 +20,7 @@ variable "LABELS" {
     "org.opencontainers.image.source"   = "https://github.com/klever-coex/clover2"
     "org.opencontainers.image.version"  = CLOVER2_VERSION
     "org.opencontainers.image.revision" = CLOVER2_GIT_HASH
+    "org.opencontainers.image.created" = formattimestamp("YYYY-MM-DD'T'hh:mm:ssZ", SOURCE_DATE_EPOCH)
   }
 }
 
@@ -34,6 +40,7 @@ function "tagged" {
 
     # For master build have dirty version and latest tag
     equal("master", BUILD_MODE) ? "${REGISTRY}${name}:latest" : null,
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:${formattimestamp("YY.MM.DD-hhmm", SOURCE_DATE_EPOCH)}" : null,
 
     # For develop build have dirty version tag
     # Only version tag
