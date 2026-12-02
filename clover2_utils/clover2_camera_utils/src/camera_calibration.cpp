@@ -107,6 +107,8 @@ void camera_calibration::handle_accepted(
     const auto goal_id = rclcpp_action::to_string(goal_handle->get_goal_id());
     const auto goal = goal_handle->get_goal();
     const auto image_topic = goal->camera_namespace + "/" + k_image_topic_name;
+    const auto debug_topic =
+        "~/output" + goal->camera_namespace + "/debug";
     const auto set_camera_info_service =
         goal->camera_namespace + "/" + k_set_camera_info_service_name;
 
@@ -131,7 +133,7 @@ void camera_calibration::handle_accepted(
         calibration_session.m_action_goal_handle = goal_handle;
         calibration_session.m_debug_publisher =
             create_publisher<sensor_msgs::msg::Image>(
-                "~/output/debug", rclcpp::SystemDefaultsQoS());
+                debug_topic, rclcpp::SystemDefaultsQoS());
         calibration_session.m_set_camera_info_client =
             create_client<set_camera_info>(set_camera_info_service,
                                            rclcpp::ServicesQoS(),
