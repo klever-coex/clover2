@@ -17,6 +17,7 @@ import { ErrorState } from '@/components/common/ErrorState.tsx';
 import { LoadingState } from '@/components/common/LoadingState.tsx';
 import { isVideoTopic } from '@/utils/videoStream.ts';
 import type { CalibrationStatus } from '@/types/calibration.ts';
+import { CalibrationPhase, CalibrationStage } from '@/types/calibration.ts';
 import { useRosStore } from '@/store/useRosStore';
 import { usePageHeader } from '@/store/usePageHeader';
 import type { TranslationKey } from '@/i18n/index.ts';
@@ -136,6 +137,13 @@ export function CalibrationPage() {
 
   const selected = sessions.find((session) => session.goal_id === selectedId) ??
     completedSessions.find((session) => session.goal_id === selectedId) ?? selectedStatus;
+  const feedback = selected?.feedback;
+  const isPrecalibration = feedback?.phase === CalibrationPhase.PRECALIBRATION;
+  const isCalibration = feedback?.phase === CalibrationPhase.CALIBRATION;
+  const supportedFeedback = (isPrecalibration || isCalibration) &&
+    typeof feedback?.minimum_samples === 'number' &&
+    Number.isInteger(feedback.minimum_samples) && feedback.minimum_samples > 0;
+  const isComputing = feedback?.stage === CalibrationStage.CALIBRATING;
 
   const start = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -320,14 +328,17 @@ export function CalibrationPage() {
                 <div>{t('calibration.method')}: {t(selected.calibration_method === 'fisheye' ? 'calibration.fisheye' : 'calibration.pinhole')}</div>
               </div>
               {selected.feedback && <>
+                {!selected.result && <div className="text-sm font-medium">{t('calibration.phase')}: {t(isPrecalibration ? 'calibration.phasePrecalibration' : isCalibration ? 'calibration.phaseCalibration' : 'calibration.stateUnknown')}</div>}
+                {!selected.result && !supportedFeedback && <p role="alert" className="text-sm text-destructive">{t('calibration.unsupportedFeedback')}</p>}
                 {!selected.result && <div className="text-sm font-medium">{t('calibration.stage')}: {t(STAGE_KEYS[selected.feedback.stage] ?? 'calibration.stateUnknown')}</div>}
                 {!selected.result && <p className="text-sm text-muted-foreground">{selected.feedback.hint}</p>}
-                <p className="text-sm">{t('calibration.samples')}: {selected.feedback.accepted_samples}</p>
-                <div className="grid gap-3 sm:grid-cols-2">{PROGRESS_FIELDS.map(([label, field]) => <ProgressMetric key={field} label={t(`calibration.${label}` as TranslationKey)} value={selected.feedback![field]} />)}</div>
-                {!selected.result && <p className="text-sm">{selected.feedback.data_sufficient ? t('calibration.dataSufficient') : t('calibration.dataInsufficient')}</p>}
+                <p className="text-sm">{t('calibration.samples')}: {supportedFeedback ? t('calibration.sampleCount', { count: selected.feedback.accepted_samples, minimum: selected.feedback.minimum_samples }) : selected.feedback.accepted_samples}</p>
+                {supportedFeedback && isPrecalibration && !selected.result && <p className="text-xs text-muted-foreground">{t('calibration.precalibrationMinimumHint')}</p>}
+                {supportedFeedback && isCalibration && <div className="grid gap-3 sm:grid-cols-2">{PROGRESS_FIELDS.map(([label, field]) => <ProgressMetric key={field} label={t(`calibration.${label}` as TranslationKey)} value={selected.feedback![field]} />)}</div>}
+                {!selected.result && supportedFeedback && isCalibration && !isComputing && <p className="text-sm">{selected.feedback.data_sufficient ? t('calibration.dataSufficient') : t('calibration.dataInsufficient')}</p>}
                 {selected.state === 'active' && <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void finish()} disabled={finishing || cancellingId !== null || !selected.feedback.data_sufficient}><Square />{finishing ? t('calibration.finishing') : t('calibration.finish')}</Button>
-                  <Button variant="outline" onClick={() => void cancel()} disabled={finishing || cancellingId !== null} aria-busy={cancellingId === selectedId}>
+                  <Button onClick={() => void finish()} disabled={finishing || cancellingId !== null || !supportedFeedback || !isCalibration || isComputing || !selected.feedback.data_sufficient}><Square />{finishing || isComputing ? t('calibration.finishing') : t('calibration.finish')}</Button>
+                  <Button variant="outline" onClick={() => void cancel()} disabled={finishing || isComputing || cancellingId !== null} aria-busy={cancellingId === selectedId}>
                     {cancellingId === selectedId ? <LoaderCircle className="animate-spin text-primary" /> : <AlertCircle />}
                     <span className={cancellingId === selectedId ? 'animate-pulse' : undefined}>
                       {cancellingId === selectedId ? t('calibration.cancelling') : t('calibration.cancel')}

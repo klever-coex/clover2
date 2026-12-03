@@ -39,6 +39,9 @@ public:
      */
     size_t accepted_count() const noexcept;
 
+    /** @brief Returns this dataset's minimum count for completion. */
+    size_t minimum_samples_for_completion() const noexcept;
+
     /**
      * @brief Returns accepted observations.
      * @return Calibration dataset observations.

@@ -8,9 +8,25 @@ export interface CalibrationAccepted {
   goal_id: string;
 }
 
+export const CalibrationPhase = {
+  PRECALIBRATION: 0,
+  CALIBRATION: 1,
+} as const;
+
+export const CalibrationStage = {
+  WAITING_FOR_BOARD: 0,
+  BOARD_DETECTED: 1,
+  SAMPLE_ACCEPTED: 3,
+  DATA_SUFFICIENT: 4,
+  CALIBRATING: 5,
+} as const;
+
 export interface CalibrationFeedback {
   goal_id: string;
+  // Optional only for detection of older HTTP servers. Never infer the phase.
+  phase?: number;
   accepted_samples: number;
+  minimum_samples?: number;
   progress_x: number;
   progress_y: number;
   progress_size: number;

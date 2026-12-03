@@ -49,6 +49,10 @@ size_t selector::accepted_count() const noexcept {
     return m_observations.size();
 }
 
+size_t selector::minimum_samples_for_completion() const noexcept {
+    return m_config.minimum_samples_for_completion;
+}
+
 const std::vector<data::observation>& selector::observations() const noexcept {
     return m_observations;
 }

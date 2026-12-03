@@ -2,11 +2,11 @@
 
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
-#include <sensor_msgs/srv/set_camera_info.hpp>
 #include <clover2_http/plugins/utils/json_adl.hpp>
 #include <clover2_http_plugins/data/camera_info.hpp>
 
 #include <nlohmann/json.hpp>
+#include <sensor_msgs/srv/set_camera_info.hpp>
 
 #include <optional>
 #include <string>
@@ -17,11 +17,11 @@ namespace clover2_camera_utils_msgs::action {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Goal, camera_namespace,
                                    calibration_method, target_config_path)
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Feedback, goal_id,
-                                   accepted_samples, progress_x, progress_y,
-                                   progress_size, progress_tilt_x,
-                                   progress_tilt_y, data_sufficient, stage,
-                                   hint)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Feedback, goal_id, phase,
+                                   accepted_samples, minimum_samples,
+                                   progress_x, progress_y, progress_size,
+                                   progress_tilt_x, progress_tilt_y,
+                                   data_sufficient, stage, hint)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Result, success,
                                    camera_info, rms_reprojection_error,

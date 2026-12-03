@@ -92,25 +92,14 @@ private:
         finish_calibration::Response::SharedPtr response);
 
     /**
-     * @brief Transitions a session from sample collection to calibration.
-     * @param goal_id String representation of the action goal UUID.
-     * @param calibration_session Session to start calibrating.
-     * @param response Response of the `finish` service.
-     * @return `true` when calibration was started, otherwise `false`.
-     */
-    bool start_calibration(const std::string& goal_id,
-                           calibration_session& calibration_session,
-                           finish_calibration::Response& response);
-
-    /**
      * @brief Runs calibration synchronously and releases the session.
      * @param goal_id String representation of the action goal UUID.
      * @param goal_handle Handle of the calibration action goal.
      * @param calibration_session Started calibration session.
      */
-    void complete_calibration(const std::string& goal_id,
-                              std::shared_ptr<goal_handle> goal_handle,
-                              calibration_session& calibration_session);
+    void execute_calibration(const std::string& goal_id,
+                             std::shared_ptr<goal_handle> goal_handle,
+                             calibration_session& calibration_session);
 
     /**
      * @brief Sends calculated camera information to the camera driver.
@@ -133,11 +122,8 @@ private:
     /**
      * @brief Publishes feedback for a calibration session.
      * @param goal_id String representation of the action goal UUID.
-     * @param board_detected Whether a board was detected in the last image.
-     * @param stage Current calibration stage.
      */
-    void publish_feedback(const std::string& goal_id, bool board_detected,
-                          uint8_t stage) const;
+    void publish_feedback(const std::string& goal_id) const;
 
     /**
      * @brief Cancels the session for the specified goal.

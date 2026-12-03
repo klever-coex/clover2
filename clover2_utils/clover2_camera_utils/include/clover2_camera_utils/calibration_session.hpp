@@ -42,7 +42,6 @@ public:
     /** @brief Describes the result of processing one grayscale camera image. */
     struct image_processing_result {
         bool board_detected{false};
-        uint8_t feedback_stage{calibrate_camera::Feedback::WAITING_FOR_BOARD};
         std::optional<cv::Mat> debug_image;
         std::optional<calibration_initialization_event> initialization_event;
     };
@@ -65,6 +64,20 @@ public:
     /** @brief Checks whether the algorithm, estimate, and dataset are ready. */
     bool ready_to_calibrate() const;
 
+    /** @brief Returns a consistent snapshot; the publisher supplies goal_id. */
+    calibrate_camera::Feedback feedback() const;
+
+    /** @brief Returns the size of the shared dataset. */
+    size_t accepted_count() const noexcept;
+    /** @brief Checks whether the initial estimate and tilt correction
+     * succeeded. */
+    bool has_camera_estimate() const noexcept;
+    /** @brief Checks whether final computation has started. */
+    bool is_calibrating() const noexcept;
+
+    /** @brief Starts final computation only when the dataset is ready. */
+    bool begin_calibration();
+
     /**
      * @brief Calculates final camera parameters from selected observations.
      * @return Calibration result, or `std::nullopt` if the session is not
@@ -73,11 +86,6 @@ public:
     std::optional<calibration::algorithm::result> run_calibration() const;
 
     std::shared_ptr<goal_handle> m_action_goal_handle;
-    bool m_calibrating{false};
-    std::shared_ptr<const calibration::target::base> m_target;
-    std::unique_ptr<calibration::algorithm::base> m_algorithm;
-    calibration::sample::selector m_sample_selector;
-    std::optional<calibration::algorithm::result> m_camera_estimate;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr m_debug_publisher;
     rclcpp::Client<set_camera_info>::SharedPtr m_set_camera_info_client;
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr
@@ -85,12 +93,24 @@ public:
 
 private:
     calibration_initialization_event initialize_camera_estimate();
-    bool correct_collected_sample_tilts();
+    bool correct_collected_sample_tilts(
+        const calibration::algorithm::result& estimate);
     std::optional<data::board_orientation> calculate_corrected_orientation(
-        const data::observation& observation) const;
+        const data::observation& observation,
+        const calibration::algorithm::result& estimate) const;
 
     std::optional<data::sample_selection_result> add_corrected_sample(
         data::target_detection& detection);
+
+    std::shared_ptr<const calibration::target::base> m_target;
+    std::unique_ptr<calibration::algorithm::base> m_algorithm;
+    calibration::sample::selector m_sample_selector;
+    std::optional<calibration::algorithm::result> m_camera_estimate;
+    bool m_calibrating{false};
+    bool m_board_detected{false};
+    bool m_sample_evaluated{false};
+    bool m_sample_accepted{false};
+    std::optional<calibration_initialization_event> m_initialization_event;
 };
 
 }  // namespace clover2_camera_utils

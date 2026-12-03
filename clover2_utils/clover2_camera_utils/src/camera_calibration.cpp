@@ -95,7 +95,7 @@ rclcpp_action::CancelResponse camera_calibration::handle_cancel(
     const auto session_it = m_sessions.find(goal_id);
     if (session_it == m_sessions.end() ||
         session_it->second.m_action_goal_handle != goal_handle ||
-        session_it->second.m_calibrating) {
+        session_it->second.is_calibrating()) {
         return rclcpp_action::CancelResponse::REJECT;
     }
     // Cancellation is finalized when the next image is processed.
@@ -107,8 +107,7 @@ void camera_calibration::handle_accepted(
     const auto goal_id = rclcpp_action::to_string(goal_handle->get_goal_id());
     const auto goal = goal_handle->get_goal();
     const auto image_topic = goal->camera_namespace + "/" + k_image_topic_name;
-    const auto debug_topic =
-        "~/output" + goal->camera_namespace + "/debug";
+    const auto debug_topic = "~/output" + goal->camera_namespace + "/debug";
     const auto set_camera_info_service =
         goal->camera_namespace + "/" + k_set_camera_info_service_name;
 
@@ -162,6 +161,7 @@ void camera_calibration::handle_accepted(
         return;
     }
 
+    publish_feedback(goal_id);
     RCLCPP_INFO(get_logger(),
                 "Calibration session started for image topic '%s'; calculated "
                 "parameters will be sent to '%s' when available",
@@ -176,7 +176,7 @@ void camera_calibration::image_callback(
         return;
     }
     auto& calibration_session = session_it->second;
-    if (calibration_session.m_calibrating) {
+    if (calibration_session.is_calibrating()) {
         return;
     }
     if (calibration_session.m_action_goal_handle->is_canceling()) {
@@ -206,12 +206,11 @@ void camera_calibration::image_callback(
             switch (*processing_result.initialization_event) {
                 case calibration_session::calibration_initialization_event::
                     initial_estimate_failed:
-                    RCLCPP_WARN(
-                        get_logger(),
-                        "Could not estimate camera parameters from %zu "
-                        "selected "
-                        "samples; collecting more diverse board poses",
-                        calibration_session.m_sample_selector.accepted_count());
+                    RCLCPP_WARN(get_logger(),
+                                "Could not estimate camera parameters from %zu "
+                                "selected "
+                                "samples; collecting more diverse board poses",
+                                calibration_session.accepted_count());
                     break;
                 case calibration_session::calibration_initialization_event::
                     tilt_correction_failed:
@@ -226,7 +225,7 @@ void camera_calibration::image_callback(
                         get_logger(),
                         "Initial camera estimate succeeded after %zu selected "
                         "samples; enabling tilt selection",
-                        calibration_session.m_sample_selector.accepted_count());
+                        calibration_session.accepted_count());
                     break;
             }
         }
@@ -236,8 +235,7 @@ void camera_calibration::image_callback(
                              error.what());
     }
 
-    publish_feedback(goal_id, processing_result.board_detected,
-                     processing_result.feedback_stage);
+    publish_feedback(goal_id);
 }
 
 void camera_calibration::handle_finish_calibration(
@@ -252,56 +250,46 @@ void camera_calibration::handle_finish_calibration(
         return;
     }
     auto& calibration_session = session_it->second;
-    if (!start_calibration(goal_id, calibration_session, *response)) {
+    response->accepted = false;
+    if (calibration_session.m_action_goal_handle->is_canceling()) {
+        response->message = "Calibration session is being canceled";
         return;
     }
 
     try {
-        complete_calibration(goal_id, calibration_session.m_action_goal_handle,
-                             calibration_session);
+        if (calibration_session.is_calibrating()) {
+            response->message = "Calibration is already running";
+            return;
+        }
+        if (!calibration_session.has_camera_estimate()) {
+            response->message = "Initial camera estimate is not ready";
+            return;
+        }
+        if (!calibration_session.begin_calibration()) {
+            response->message = "Calibration dataset is not sufficient";
+            return;
+        }
+
+        calibration_session.m_image_subscription.reset();
+        calibration_session.m_debug_publisher.reset();
+
+        // This response acknowledges the request, not calculation success.
+        // The synchronous callback returns it only after execution completes.
+        response->accepted = true;
+        response->message = "Calibration started";
+        publish_feedback(goal_id);
+        execute_calibration(goal_id, calibration_session.m_action_goal_handle,
+                            calibration_session);
     } catch (const std::exception& error) {
-        abort_session(goal_id,
-                      std::string("Calibration failed: ") + error.what());
+        response->message = std::string("Calibration failed: ") + error.what();
+        abort_session(goal_id, response->message);
     } catch (...) {
-        abort_session(goal_id, "Calibration failed with an unknown exception");
+        response->message = "Calibration failed with an unknown exception";
+        abort_session(goal_id, response->message);
     }
 }
 
-bool camera_calibration::start_calibration(
-    const std::string& goal_id, calibration_session& calibration_session,
-    finish_calibration::Response& response) {
-    if (calibration_session.m_action_goal_handle->is_canceling()) {
-        response.accepted = false;
-        response.message = "Calibration session is being canceled";
-        return false;
-    }
-    if (calibration_session.m_calibrating) {
-        response.accepted = false;
-        response.message = "Calibration is already running";
-        return false;
-    }
-    if (!calibration_session.m_camera_estimate) {
-        response.accepted = false;
-        response.message = "Initial camera estimate is not ready";
-        return false;
-    }
-    if (!calibration_session.m_sample_selector.progress().data_sufficient) {
-        response.accepted = false;
-        response.message = "Calibration dataset is not sufficient";
-        return false;
-    }
-
-    calibration_session.m_calibrating = true;
-    calibration_session.m_image_subscription.reset();
-    calibration_session.m_debug_publisher.reset();
-
-    response.accepted = true;
-    response.message = "Calibration started";
-    publish_feedback(goal_id, false, calibrate_camera::Feedback::CALIBRATING);
-    return true;
-}
-
-void camera_calibration::complete_calibration(
+void camera_calibration::execute_calibration(
     const std::string& goal_id, std::shared_ptr<goal_handle> goal_handle,
     calibration_session& calibration_session) {
     const auto calibration_result = calibration_session.run_calibration();
@@ -314,11 +302,12 @@ void camera_calibration::complete_calibration(
     result->success = true;
     result->camera_info = calibration_result->camera_info;
     result->rms_reprojection_error = calibration_result->rms_reprojection_error;
-    result->used_observations = static_cast<uint32_t>(
-        calibration_session.m_sample_selector.observations().size());
+    result->used_observations =
+        static_cast<uint32_t>(calibration_session.accepted_count());
     const auto set_camera_info_client =
         calibration_session.m_set_camera_info_client;
-    if (!set_camera_info_client || !set_camera_info_client->service_is_ready()) {
+    if (!set_camera_info_client ||
+        !set_camera_info_client->service_is_ready()) {
         result->message =
             "Calibration succeeded, but the camera set_camera_info service is "
             "unavailable. The calculated parameters are available below and "
@@ -406,41 +395,16 @@ bool camera_calibration::is_valid_goal(const calibrate_camera::Goal& goal,
     return true;
 }
 
-void camera_calibration::publish_feedback(const std::string& goal_id,
-                                          const bool board_detected,
-                                          const uint8_t stage) const {
+void camera_calibration::publish_feedback(const std::string& goal_id) const {
     const auto session_it = m_sessions.find(goal_id);
     if (session_it == m_sessions.end()) {
         return;
     }
     const auto& calibration_session = session_it->second;
 
-    const auto progress = calibration_session.m_sample_selector.progress();
-    const auto accepted_samples =
-        calibration_session.m_sample_selector.accepted_count();
-
-    auto feedback = std::make_shared<calibrate_camera::Feedback>();
+    auto feedback = std::make_shared<calibrate_camera::Feedback>(
+        calibration_session.feedback());
     feedback->goal_id = goal_id;
-    feedback->accepted_samples = static_cast<uint32_t>(accepted_samples);
-    feedback->progress_x = static_cast<float>(progress.features.x);
-    feedback->progress_y = static_cast<float>(progress.features.y);
-    feedback->progress_size = static_cast<float>(progress.features.size);
-    feedback->progress_tilt_x = static_cast<float>(progress.features.tilt_x);
-    feedback->progress_tilt_y = static_cast<float>(progress.features.tilt_y);
-    feedback->data_sufficient = calibration_session.ready_to_calibrate();
-    feedback->stage = stage;
-    if (stage == calibrate_camera::Feedback::SAMPLE_ACCEPTED) {
-        feedback->hint = "Calibration sample accepted.";
-    } else if (stage == calibrate_camera::Feedback::DATA_SUFFICIENT) {
-        feedback->hint = "Calibration dataset is sufficient.";
-    } else if (stage == calibrate_camera::Feedback::CALIBRATING) {
-        feedback->hint = "Computing camera calibration.";
-    } else {
-        feedback->hint =
-            board_detected
-                ? "Calibration board detected. Evaluating the sample."
-                : "Show the configured calibration board to the camera.";
-    }
     try {
         calibration_session.m_action_goal_handle->publish_feedback(feedback);
     } catch (const std::runtime_error& error) {
