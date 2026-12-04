@@ -1,0 +1,7 @@
+<launch>
+    <arg name="params_file" default="$(find-pkg-share clover2_camera_utils)/config/camera_calibration.yaml" />
+
+    <node pkg="clover2_camera_utils" exec="camera_calibration">
+        <param from="$(var params_file)" />
+    </node>
+</launch>

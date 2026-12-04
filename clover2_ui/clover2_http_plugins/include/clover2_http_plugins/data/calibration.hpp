@@ -21,6 +21,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Feedback, goal_id, phase,
                                    accepted_samples, minimum_samples,
                                    progress_x, progress_y, progress_size,
                                    progress_tilt_x, progress_tilt_y,
+                                   minimum_progress_x, minimum_progress_y,
+                                   minimum_progress_size, minimum_progress_tilt_x,
+                                   minimum_progress_tilt_y,
                                    data_sufficient, stage, hint)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CalibrateCamera::Result, success,

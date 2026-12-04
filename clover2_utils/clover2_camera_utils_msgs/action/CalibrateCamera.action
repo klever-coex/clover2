@@ -54,6 +54,14 @@ float32 progress_size
 float32 progress_tilt_x
 float32 progress_tilt_y
 
+# Session-specific minimum coverage in [0.0, 1.0]. Only applicable during
+# CALIBRATION. Use data_sufficient, not these values, to decide when to finish.
+float64 minimum_progress_x
+float64 minimum_progress_y
+float64 minimum_progress_size
+float64 minimum_progress_tilt_x
+float64 minimum_progress_tilt_y
+
 # Whether the dataset and camera estimate are ready for final calibration.
 # Always false during PRECALIBRATION; remains true while CALIBRATING.
 # A finish request also requires an active session not already CALIBRATING.

@@ -53,6 +53,10 @@ size_t selector::minimum_samples_for_completion() const noexcept {
     return m_config.minimum_samples_for_completion;
 }
 
+const data::feature_values& selector::minimum_progress() const noexcept {
+    return m_config.minimum_progress;
+}
+
 const std::vector<data::observation>& selector::observations() const noexcept {
     return m_observations;
 }

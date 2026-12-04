@@ -32,6 +32,12 @@ export interface CalibrationFeedback {
   progress_size: number;
   progress_tilt_x: number;
   progress_tilt_y: number;
+  // Only applicable in CALIBRATION; older HTTP servers omit these fields.
+  minimum_progress_x?: number;
+  minimum_progress_y?: number;
+  minimum_progress_size?: number;
+  minimum_progress_tilt_x?: number;
+  minimum_progress_tilt_y?: number;
   data_sufficient: boolean;
   stage: number;
   hint: string;

@@ -115,6 +115,14 @@ calibration_session::calibrate_camera::Feedback calibration_session::feedback()
     result.progress_size = static_cast<float>(progress.features.size);
     result.progress_tilt_x = static_cast<float>(progress.features.tilt_x);
     result.progress_tilt_y = static_cast<float>(progress.features.tilt_y);
+    if (m_camera_estimate) {
+        const auto& minimum = m_sample_selector.minimum_progress();
+        result.minimum_progress_x = minimum.x;
+        result.minimum_progress_y = minimum.y;
+        result.minimum_progress_size = minimum.size;
+        result.minimum_progress_tilt_x = minimum.tilt_x;
+        result.minimum_progress_tilt_y = minimum.tilt_y;
+    }
     result.data_sufficient = ready_to_calibrate();
     if (m_calibrating) {
         result.stage = feedback_type::CALIBRATING;

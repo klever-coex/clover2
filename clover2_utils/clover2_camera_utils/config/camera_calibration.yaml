@@ -1,0 +1,8 @@
+/camera_calibration:
+  ros__parameters:
+    minimum_samples_for_completion: 20
+    minimum_progress_x: 0.7
+    minimum_progress_y: 0.7
+    minimum_progress_size: 0.7
+    minimum_progress_tilt_x: 0.7
+    minimum_progress_tilt_y: 0.7

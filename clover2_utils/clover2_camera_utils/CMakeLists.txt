@@ -24,7 +24,7 @@ rclcpp_components_register_node(${PROJECT_NAME}
 )
 
 install(
-  DIRECTORY config
+  DIRECTORY config launch
   DESTINATION share/${PROJECT_NAME}
 )
 

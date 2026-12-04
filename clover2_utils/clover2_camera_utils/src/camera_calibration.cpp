@@ -107,7 +107,10 @@ void camera_calibration::handle_accepted(
     const auto goal_id = rclcpp_action::to_string(goal_handle->get_goal_id());
     const auto goal = goal_handle->get_goal();
     const auto image_topic = goal->camera_namespace + "/" + k_image_topic_name;
-    const auto debug_topic = "~/output" + goal->camera_namespace + "/debug";
+    auto topic_id = goal_id;
+    std::erase(topic_id, '-');
+    const auto debug_topic =
+        "~/output" + goal->camera_namespace + "/id_" + topic_id + "/debug";
     const auto set_camera_info_service =
         goal->camera_namespace + "/" + k_set_camera_info_service_name;
 
