@@ -16,10 +16,7 @@
 #include <yaml-cpp/yaml.h>
 
 // STL
-#include <functional>
-#include <memory>
 #include <string>
-#include <utility>
 
 namespace clover2_fcu {
 

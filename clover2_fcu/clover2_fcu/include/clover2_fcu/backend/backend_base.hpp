@@ -5,9 +5,6 @@
 #include <clover2_fcu/common/exception.hpp>
 #include <clover2_fcu/context.hpp>
 
-// third party
-#include <yaml-cpp/yaml.h>
-
 // STL
 #include <functional>
 #include <memory>

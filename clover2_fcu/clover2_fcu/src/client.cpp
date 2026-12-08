@@ -53,8 +53,6 @@ void client::connect() {
 }
 
 std::shared_ptr<void> client::get(const std::string& capability) {
-    // Held across the builder call: two threads racing on a cold capability
-    // must not create two providers (the cache is the client's contract).
     const std::lock_guard<std::mutex> lock(m_cache_mutex);
 
     const auto cached = m_cache.find(capability);
