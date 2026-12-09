@@ -16,9 +16,9 @@
     <arg name="indication.led_strip" default="true" />
     <arg name="indication.led_count" default="100" />
 
-    <arg name="display.enable" default="true" />
+    <arg name="display.enable" default="false" />
     <arg name="display.driver" default="ssd1306_i2c" /> <!-- mock or ssd1306_i2c -->
-    <arg name="display.status_screen" default="true" />
+    <arg name="display.status_screen" default="false" />
 
     <arg name="additional_sensors.2d_lidar" default="false" />
     <arg name="additional_sensors.thermal_camera" default="false" />
