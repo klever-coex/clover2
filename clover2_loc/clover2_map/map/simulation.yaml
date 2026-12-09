@@ -1,109 +1,221 @@
-name: simulation
+name: inventory
 frame_id: map
 dict: 4X4_1000
 default_size: 0.36
 markers:
-  - id: 9
-    pose:
-      x: 2
-      y: 1
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_9
-  - id: 8
-    pose:
-      x: 2
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_8
-  - id: 7
-    pose:
-      x: 1
-      y: 3
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_7
-  - id: 12
-    pose:
-      x: 3
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_12
-  - id: 11
-    pose:
-      x: 2
-      y: 3
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_11
-  - id: 10
-    pose:
-      x: 2
-      y: 2
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_10
-  - id: 15
-    pose:
-      x: 3
-      y: 3
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_15
-  - id: 2
-    pose:
-      y: 2
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_2
-  - id: 14
-    pose:
-      x: 3
-      y: 2
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_14
-  - id: 1
-    pose:
-      y: 1
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_1
-  - id: 13
-    pose:
-      x: 3
-      y: 1
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_13
-  - id: 0
-    pose:
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_0
-  - id: 3
-    pose:
-      y: 3
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_3
-  - id: 4
-    pose:
-      x: 1
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_4
-  - id: 5
-    pose:
-      x: 1
-      y: 1
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_5
-  - id: 6
-    pose:
-      x: 1
-      y: 2
-      rot:
-        yaw: 1.5707963267948963
-    frame_id: map_aruco_6
+- id: 0
+  frame_id: map_aruco_0
+  pose:
+    x: -2
+    y: -2
+    z: 0.0
+- id: 1
+  frame_id: map_aruco_1
+  pose:
+    x: -1
+    y: -2
+    z: 0.0
+- id: 2
+  frame_id: map_aruco_2
+  pose:
+    x: 0
+    y: -2
+    z: 0.0
+- id: 3
+  frame_id: map_aruco_3
+  pose:
+    x: 1
+    y: -2
+    z: 0.0
+- id: 4
+  frame_id: map_aruco_4
+  pose:
+    x: 2
+    y: -2
+    z: 0.0
+- id: 5
+  frame_id: map_aruco_5
+  pose:
+    x: 3
+    y: -2
+    z: 0.0
+- id: 6
+  frame_id: map_aruco_6
+  pose:
+    x: -2
+    y: -1
+    z: 0.0
+- id: 7
+  frame_id: map_aruco_7
+  pose:
+    x: -1
+    y: -1
+    z: 0.0
+- id: 8
+  frame_id: map_aruco_8
+  pose:
+    x: 0
+    y: -1
+    z: 0.0
+- id: 9
+  frame_id: map_aruco_9
+  pose:
+    x: 1
+    y: -1
+    z: 0.0
+- id: 10
+  frame_id: map_aruco_10
+  pose:
+    x: 2
+    y: -1
+    z: 0.0
+- id: 11
+  frame_id: map_aruco_11
+  pose:
+    x: 3
+    y: -1
+    z: 0.0
+- id: 12
+  frame_id: map_aruco_12
+  pose:
+    x: -2
+    y: 0
+    z: 0.0
+- id: 13
+  frame_id: map_aruco_13
+  pose:
+    x: -1
+    y: 0
+    z: 0.0
+- id: 14
+  frame_id: map_aruco_14
+  pose:
+    x: 0
+    y: 0
+    z: 0.0
+- id: 15
+  frame_id: map_aruco_15
+  pose:
+    x: 1
+    y: 0
+    z: 0.0
+- id: 16
+  frame_id: map_aruco_16
+  pose:
+    x: 2
+    y: 0
+    z: 0.0
+- id: 17
+  frame_id: map_aruco_17
+  pose:
+    x: 3
+    y: 0
+    z: 0.0
+- id: 18
+  frame_id: map_aruco_18
+  pose:
+    x: -2
+    y: 1
+    z: 0.0
+- id: 19
+  frame_id: map_aruco_19
+  pose:
+    x: -1
+    y: 1
+    z: 0.0
+- id: 20
+  frame_id: map_aruco_20
+  pose:
+    x: 0
+    y: 1
+    z: 0.0
+- id: 21
+  frame_id: map_aruco_21
+  pose:
+    x: 1
+    y: 1
+    z: 0.0
+- id: 22
+  frame_id: map_aruco_22
+  pose:
+    x: 2
+    y: 1
+    z: 0.0
+- id: 23
+  frame_id: map_aruco_23
+  pose:
+    x: 3
+    y: 1
+    z: 0.0
+- id: 24
+  frame_id: map_aruco_24
+  pose:
+    x: -2
+    y: 2
+    z: 0.0
+- id: 25
+  frame_id: map_aruco_25
+  pose:
+    x: -1
+    y: 2
+    z: 0.0
+- id: 26
+  frame_id: map_aruco_26
+  pose:
+    x: 0
+    y: 2
+    z: 0.0
+- id: 27
+  frame_id: map_aruco_27
+  pose:
+    x: 1
+    y: 2
+    z: 0.0
+- id: 28
+  frame_id: map_aruco_28
+  pose:
+    x: 2
+    y: 2
+    z: 0.0
+- id: 29
+  frame_id: map_aruco_29
+  pose:
+    x: 3
+    y: 2
+    z: 0.0
+- id: 30
+  frame_id: map_aruco_30
+  pose:
+    x: -2
+    y: 3
+    z: 0.0
+- id: 31
+  frame_id: map_aruco_31
+  pose:
+    x: -1
+    y: 3
+    z: 0.0
+- id: 32
+  frame_id: map_aruco_32
+  pose:
+    x: 0
+    y: 3
+    z: 0.0
+- id: 33
+  frame_id: map_aruco_33
+  pose:
+    x: 1
+    y: 3
+    z: 0.0
+- id: 34
+  frame_id: map_aruco_34
+  pose:
+    x: 2
+    y: 3
+    z: 0.0
+- id: 35
+  frame_id: map_aruco_35
+  pose:
+    x: 3
+    y: 3
+    z: 0.0
