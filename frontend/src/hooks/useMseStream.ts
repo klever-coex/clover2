@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 
 import { VIDEO_VP8_MIME } from '../constants/ros.ts';
-import { videoStreamUrl } from '../utils/videoStream.ts';
+import { videoStreamUrl, type VideoQosProfile } from '../utils/videoStream.ts';
 
 const STALL_TIMEOUT_MS = 10_000;
 const BUFFER_TRIM_THRESHOLD_S = 60;
@@ -13,6 +13,7 @@ export type MseStreamStatus = 'loading' | 'playing' | 'error';
 export function useMseStream(
   topicName: string,
   videoRef: RefObject<HTMLVideoElement | null>,
+  qosProfile?: VideoQosProfile,
 ): { status: MseStreamStatus; retry: () => void } {
   const [status, setStatus] = useState<MseStreamStatus>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -78,7 +79,7 @@ export function useMseStream(
     const pump = async (sb: SourceBuffer) => {
       resetWatchdog();
       abortController = new AbortController();
-      const response = await fetch(videoStreamUrl(topicName, 'vp8'), {
+      const response = await fetch(videoStreamUrl(topicName, 'vp8', qosProfile), {
         signal: abortController.signal,
       });
       if (!response.ok || response.body === null) {
@@ -150,7 +151,7 @@ export function useMseStream(
       }
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
     };
-  }, [topicName, attempt, mseSupported, videoRef]);
+  }, [topicName, attempt, mseSupported, videoRef, qosProfile]);
 
   return {
     status: mseSupported ? status : 'error',
