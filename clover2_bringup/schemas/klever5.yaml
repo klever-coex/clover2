@@ -72,10 +72,6 @@ indication:
       type: bool
       default: true
       description: "Enable LED Strip driver"
-    led_count:
-      type: int
-      default: 100
-      description: "LED count in strip"
 
 display:
   type: object
