@@ -1,0 +1,82 @@
+# Goal
+
+# Absolute namespace of the camera driver. 
+string camera_namespace
+
+# Canonical lowercase identifier. Supported values: "pinhole", "fisheye".
+string calibration_method
+
+# Absolute path, on the host running camera_calibration, to a self-describing
+# JSON calibration target profile. The profile specifies its canonical lowercase
+# `type`.
+string target_config_path
+
+---
+# Result
+
+bool success
+
+sensor_msgs/CameraInfo camera_info
+
+# Root mean square reprojection error in pixels.
+float64 rms_reprojection_error
+
+uint32 used_observations
+
+# Empty on success; explains failure otherwise.
+string message
+
+---
+# Feedback
+
+# UUID identifying the calibration session.
+string goal_id
+
+uint8 PHASE_PRECALIBRATION=0
+uint8 PHASE_CALIBRATION=1
+uint8 phase
+
+# Total accepted observations; does not reset when phase changes.
+uint32 accepted_samples
+
+# PRECALIBRATION: minimum count before attempting an initial camera estimate.
+# CALIBRATION: minimum dataset count required for completion.
+# Reaching this count alone does not complete either phase.
+uint32 minimum_samples
+
+# Dataset coverage in [0.0, 1.0], not overall completion percentage.
+# During PRECALIBRATION, x/y/size are diagnostic only. Tilt coverage is
+# inactive (reported as 1.0 for a nonempty dataset, 0.0 for an empty one),
+# not measured coverage. All dimensions are active during CALIBRATION.
+float32 progress_x
+float32 progress_y
+float32 progress_size
+float32 progress_tilt_x
+float32 progress_tilt_y
+
+# Session-specific minimum coverage in [0.0, 1.0]. Only applicable during
+# CALIBRATION. Use data_sufficient, not these values, to decide when to finish.
+float64 minimum_progress_x
+float64 minimum_progress_y
+float64 minimum_progress_size
+float64 minimum_progress_tilt_x
+float64 minimum_progress_tilt_y
+
+# Whether the dataset and camera estimate are ready for final calibration.
+# Always false during PRECALIBRATION; remains true while CALIBRATING.
+# A finish request also requires an active session not already CALIBRATING.
+bool data_sufficient
+
+# Last image-processing outcome, or final computation status; not a phase.
+# PRECALIBRATION permits WAITING_FOR_BOARD, BOARD_DETECTED, SAMPLE_ACCEPTED.
+# CALIBRATION permits all stages. WAITING_FOR_BOARD may coexist with
+# data_sufficient=true. CALIBRATING refers only to the final computation.
+uint8 WAITING_FOR_BOARD=0
+uint8 BOARD_DETECTED=1
+uint8 SAMPLE_ACCEPTED=3
+uint8 DATA_SUFFICIENT=4
+uint8 CALIBRATING=5
+uint8 stage
+
+# Human-readable instruction for the operator.
+string hint

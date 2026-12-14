@@ -9,6 +9,7 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/', labelKey: 'sidebar.dashboard' },
   { path: '/map', labelKey: 'sidebar.map' },
   { path: '/video', labelKey: 'sidebar.video' },
+  { path: '/calibration', labelKey: 'sidebar.calibration' },
   { path: '/settings', labelKey: 'sidebar.settings' },
   { path: '/ros2/nodes', labelKey: 'sidebar.nodes' },
   { path: '/ros2/topics', labelKey: 'sidebar.topics' },

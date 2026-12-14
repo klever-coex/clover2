@@ -1,4 +1,5 @@
 import type { Manifest } from '@/types/manifest';
+import type { CalibrationAccepted, CalibrationApplyResponse, CalibrationCancelResponse, CalibrationFinishResponse, CalibrationGoal, CalibrationStatus } from '@/types/calibration.ts';
 import type { LifecycleTransitionDescription } from '@/types/lifecycle';
 import type { MapInfo, MarkerInfo, ModifyResult } from '@/types/map';
 import type { NodeInfo } from '@/types/node';
@@ -54,6 +55,15 @@ export interface SettingsApi {
   save(values: unknown): Promise<SettingsModifyResult>;
 }
 
+export interface CalibrationApi {
+  sessions(): Promise<CalibrationStatus[]>;
+  status(id: string): Promise<CalibrationStatus>;
+  start(goal: CalibrationGoal): Promise<CalibrationAccepted>;
+  finish(id: string): Promise<CalibrationFinishResponse>;
+  apply(id: string): Promise<CalibrationApplyResponse>;
+  cancel(id: string): Promise<CalibrationCancelResponse>;
+}
+
 export interface Clover2Api {
   readonly manifest: ManifestApi;
   readonly topics: TopicsApi;
@@ -61,6 +71,7 @@ export interface Clover2Api {
   readonly services: ServicesApi;
   readonly map: MapApi;
   readonly settings: SettingsApi;
+  readonly calibration: CalibrationApi;
 }
 
 function createClover2Api(baseUrl?: string): Clover2Api {

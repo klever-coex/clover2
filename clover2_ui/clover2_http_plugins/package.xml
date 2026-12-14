@@ -10,6 +10,9 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
 
+  <depend>clover2_camera_utils</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>clover2_camera_utils_msgs</depend>
   <depend>clover2_common</depend>
   <depend>clover2_http</depend>
   <depend>clover2_map</depend>
@@ -18,6 +21,9 @@
   <depend>nlohmann-json-dev</depend>
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>tf2</depend>
   <depend>yaml-cpp</depend>
 

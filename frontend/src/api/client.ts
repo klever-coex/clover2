@@ -7,6 +7,7 @@ import { createServicesEndpoints } from './endpoints/services.ts';
 import { createSettingsEndpoints } from './endpoints/settings.ts';
 import { createStreamsEndpoints } from './endpoints/streams.ts';
 import { createTopicsEndpoints } from './endpoints/topics.ts';
+import { createCalibrationEndpoints } from './endpoints/calibration.ts';
 import { resolveBaseUrl, toWebSocketBase } from './url.ts';
 
 export function createClient(baseUrl?: string): Clover2Api {
@@ -36,5 +37,6 @@ export function createClient(baseUrl?: string): Clover2Api {
     services: createServicesEndpoints(http),
     map: createMapEndpoints(http),
     settings: createSettingsEndpoints(http),
+    calibration: createCalibrationEndpoints(http),
   };
 }
