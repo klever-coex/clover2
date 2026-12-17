@@ -19,6 +19,12 @@ rclcpp_components_register_node(${PROJECT_NAME}
   EXECUTABLE optical_flow
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_auto_add_gtest(test_${PROJECT_NAME} test/test_lk.cpp)
+  target_link_libraries(test_${PROJECT_NAME} ${PROJECT_NAME} ${OpenCV_LIBS})
+endif()
+
 ament_auto_package(
   USE_SCOPED_HEADER_INSTALL_DIR
 )
