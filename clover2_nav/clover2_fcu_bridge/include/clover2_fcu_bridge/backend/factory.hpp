@@ -10,12 +10,12 @@
 
 namespace clover2_fcu_bridge::backend {
 
-class fabric {
+class factory {
 public:
     using value_type = std::shared_ptr<base_backend>;
     using builder_type = std::function<value_type(const context&)>;
 
-    static fabric& instance();
+    static factory& instance();
 
     template <typename T>
     void add() {
@@ -30,7 +30,7 @@ public:
     std::vector<std::string> list_backends() const;
 
 private:
-    fabric();
+    factory();
 
     std::unordered_map<std::string, builder_type> m_builders;
 };
