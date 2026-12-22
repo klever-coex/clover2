@@ -56,6 +56,7 @@ export interface SettingsApi {
 }
 
 export interface CalibrationApi {
+  configs(): Promise<string[]>;
   sessions(): Promise<CalibrationStatus[]>;
   status(id: string): Promise<CalibrationStatus>;
   start(goal: CalibrationGoal): Promise<CalibrationAccepted>;

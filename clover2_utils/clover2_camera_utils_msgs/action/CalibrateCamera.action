@@ -6,9 +6,8 @@ string camera_namespace
 # Canonical lowercase identifier. Supported values: "pinhole", "fisheye".
 string calibration_method
 
-# Absolute path, on the host running camera_calibration, to a self-describing
-# JSON calibration target profile. The profile specifies its canonical lowercase
-# `type`.
+# Path relative to the node's target_config_dir, as returned by
+# ~/list_target_configs. The JSON profile specifies its canonical lowercase type.
 string target_config_path
 
 ---

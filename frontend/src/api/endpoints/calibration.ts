@@ -11,6 +11,7 @@ import type { HttpCall } from '../core.ts';
 const SESSIONS_PATH = '/api/camera/calibration/sessions';
 
 export interface CalibrationEndpoints {
+  configs(): Promise<string[]>;
   sessions(): Promise<CalibrationStatus[]>;
   status(id: string): Promise<CalibrationStatus>;
   start(goal: CalibrationGoal): Promise<CalibrationAccepted>;
@@ -21,6 +22,7 @@ export interface CalibrationEndpoints {
 
 export function createCalibrationEndpoints(http: HttpCall): CalibrationEndpoints {
   return {
+    configs: () => http<string[]>('/api/camera/calibration/configs'),
     sessions: () => http<CalibrationStatus[]>(SESSIONS_PATH),
     status: (id) => http<CalibrationStatus>(`${SESSIONS_PATH}/${encodeURIComponent(id)}`),
     start: (goal) => http<CalibrationAccepted>(SESSIONS_PATH, { method: 'POST', body: goal }),

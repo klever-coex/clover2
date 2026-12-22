@@ -11,6 +11,7 @@
 #include <clover2_camera_utils/data/sample_selector_config.hpp>
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
+#include <clover2_camera_utils_msgs/srv/list_configs.hpp>
 #include <clover2_common/node.hpp>
 
 #include <rclcpp/rclcpp.hpp>
@@ -50,6 +51,13 @@ public:
     ~camera_calibration() override;
 
 private:
+    using list_configs = clover2_camera_utils_msgs::srv::ListConfigs;
+
+    /** @brief Lists valid target profiles from the configured directory. */
+    void handle_list_target_configs(
+        list_configs::Request::SharedPtr request,
+        list_configs::Response::SharedPtr response);
+
     /**
      * @brief Accepts a goal for processing; preparation errors use the result.
      * @param uuid Unique goal identifier.
@@ -153,6 +161,7 @@ private:
     rclcpp_action::Server<calibrate_camera>::SharedPtr m_action_server;
     rclcpp::CallbackGroup::SharedPtr m_session_callback_group;
     rclcpp::Service<finish_calibration>::SharedPtr m_finish_calibration_service;
+    rclcpp::Service<list_configs>::SharedPtr m_list_configs_service;
 };
 
 }  // namespace clover2_camera_utils

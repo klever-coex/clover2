@@ -3,6 +3,7 @@
 // clover2
 #include <clover2_camera_utils_msgs/action/calibrate_camera.hpp>
 #include <clover2_camera_utils_msgs/srv/finish_calibration.hpp>
+#include <clover2_camera_utils_msgs/srv/list_configs.hpp>
 #include <action_msgs/srv/cancel_goal.hpp>
 #include <sensor_msgs/srv/set_camera_info.hpp>
 
@@ -40,6 +41,8 @@ public:
     using feedback_callback = action_client::FeedbackCallback;
     using result_callback = action_client::ResultCallback;
     using finish_client = rclcpp::Client<finish_calibration>;
+    using list_configs = clover2_camera_utils_msgs::srv::ListConfigs;
+    using configs_client = rclcpp::Client<list_configs>;
     using cancel_calibration = action_msgs::srv::CancelGoal;
     using cancel_client = rclcpp::Client<cancel_calibration>;
     using set_camera_info = sensor_msgs::srv::SetCameraInfo;
@@ -186,7 +189,15 @@ public:
               node->get_node_base_interface(), node->get_node_graph_interface(),
               node->get_node_services_interface(),
               make_name(base_path, "finish"), rclcpp::ServicesQoS(),
+              m_callback_group))
+        , m_configs_client(rclcpp::create_client<list_configs>(
+              m_node_base, m_node_graph, m_node_services,
+              make_name(base_path, "list_target_configs"), rclcpp::ServicesQoS(),
               m_callback_group)) {}
+
+    configs_client::SharedPtr target_configs_client() const {
+        return m_configs_client;
+    }
 
     std::shared_ptr<session> start(
         const calibrate_camera::Goal& goal,
@@ -364,6 +375,7 @@ private:
     action_client::SharedPtr m_action_client;
     cancel_client::SharedPtr m_cancel_client;
     rclcpp::Client<finish_calibration>::SharedPtr m_finish_client;
+    configs_client::SharedPtr m_configs_client;
     mutable std::mutex m_sessions_mutex;
     std::list<std::shared_ptr<session>> m_sessions;
     // Retain the most recently completed operations for subsequent lookups.

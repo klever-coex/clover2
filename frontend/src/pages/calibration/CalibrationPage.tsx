@@ -27,6 +27,7 @@ import { formatStartTime, loadStartTimes, saveStartTime } from './startTimes.ts'
 
 const POLL_INTERVAL_MS = 1_000;
 const AUTOMATIC_IMAGE_TOPIC = 'auto';
+const targetConfigLabel = (path: string) => path.replace(/\.json$/, '') || path;
 const PROGRESS_FIELDS = [
   ['calibration.progressX', 'progress_x', 'minimum_progress_x'],
   ['calibration.progressY', 'progress_y', 'minimum_progress_y'],
@@ -82,6 +83,10 @@ export function CalibrationPage() {
   const [cameraTopic, setCameraTopic] = useState('/main_camera/camera/camera_info');
   const [method, setMethod] = useState<'pinhole' | 'fisheye'>('pinhole');
   const [targetPath, setTargetPath] = useState('');
+  const [targetConfigs, setTargetConfigs] = useState<string[]>([]);
+  const [configsLoading, setConfigsLoading] = useState(true);
+  const [configsError, setConfigsError] = useState<string | null>(null);
+  const [configsRevision, setConfigsRevision] = useState(0);
   const [manualImageTopics, setManualImageTopics] = useState<Record<string, string>>({});
   const [sessions, setSessions] = useState<CalibrationStatus[]>([]);
   const [completedSessions, setCompletedSessions] = useState<CalibrationStatus[]>([]);
@@ -110,6 +115,26 @@ export function CalibrationPage() {
   const hasActiveSessions = sessions.length > 0;
 
   useEffect(() => { void reloadTopics(); }, [reloadTopics]);
+  useEffect(() => {
+    let active = true;
+    void clover2Api.calibration.configs().then((paths) => {
+      if (!active) return;
+      setTargetConfigs(paths);
+      setTargetPath((path) => paths.includes(path) ? path : '');
+    }).catch((error: unknown) => {
+      if (active) setConfigsError(error instanceof Error ? error.message : '');
+    }).finally(() => {
+      if (active) setConfigsLoading(false);
+    });
+    return () => { active = false; };
+  }, [configsRevision]);
+
+  const reloadConfigs = () => {
+    setConfigsError(null);
+    setConfigsLoading(true);
+    setConfigsRevision((revision) => revision + 1);
+  };
+
   useEffect(() => {
     if (!hasActiveSessions) return;
     // The session's debug topic can appear in the ROS graph after startup.
@@ -183,9 +208,11 @@ export function CalibrationPage() {
   const isComputing = feedback?.stage === CalibrationStage.CALIBRATING;
   const isWaitingForPattern = feedback?.stage === CalibrationStage.WAITING_FOR_BOARD;
   const canFinish = supportedFeedback && isCalibration && !isComputing && feedback.data_sufficient;
+  const canStart = !submitting && !configsLoading && configsError === null && targetConfigs.includes(targetPath);
 
   const start = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canStart) return;
     setSubmitting(true);
     setOperationError(null);
     setNotice(null);
@@ -297,8 +324,33 @@ export function CalibrationPage() {
               <form id="calibration-settings" className="space-y-4" onSubmit={(event) => void start(event)}>
                 <div className="space-y-2"><Label htmlFor="camera-namespace">{t('calibration.cameraNamespace')}</Label><Input id="camera-namespace" required value={cameraNamespace} onChange={(event) => setCameraNamespace(event.target.value)} /></div>
                 <div className="space-y-2"><Label>{t('calibration.method')}</Label><Select value={method} onValueChange={(value) => { if (value === 'pinhole' || value === 'fisheye') setMethod(value); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pinhole">{t('calibration.pinhole')}</SelectItem><SelectItem value="fisheye">{t('calibration.fisheye')}</SelectItem></SelectContent></Select></div>
-                <div className="space-y-2"><Label htmlFor="target-path">{t('calibration.targetPath')}</Label><Input id="target-path" required value={targetPath} onChange={(event) => setTargetPath(event.target.value)} placeholder="/absolute/path/to/target.json" /></div>
-                <Button type="submit" disabled={submitting} className="w-full"><Play />{submitting ? t('calibration.starting') : t('calibration.start')}</Button>
+                <div className="space-y-2">
+                  <Label htmlFor="target-config">{t('calibration.targetConfig')}</Label>
+                  <Select
+                    value={targetPath}
+                    onValueChange={setTargetPath}
+                    onOpenChange={(open) => { if (open) reloadConfigs(); }}
+                    disabled={submitting}
+                  >
+                    <SelectTrigger id="target-config" className="w-full">
+                      <SelectValue placeholder={t('calibration.selectTargetConfig')}>
+                        {targetConfigLabel(targetPath)}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="start">
+                      {configsLoading ? (
+                        <p role="status" className="p-2 text-sm text-muted-foreground">{t('calibration.loadingTargetConfigs')}</p>
+                      ) : configsError !== null ? (
+                        <p role="alert" className="p-2 text-sm text-destructive">{configsError || t('calibration.requestError')}</p>
+                      ) : targetConfigs.length === 0 ? (
+                        <p role="status" className="p-2 text-sm text-muted-foreground">{t('calibration.noTargetConfigs')}</p>
+                      ) : targetConfigs.map((path) => (
+                        <SelectItem key={path} value={path}>{targetConfigLabel(path)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="submit" disabled={!canStart} className="w-full"><Play />{submitting ? t('calibration.starting') : t('calibration.start')}</Button>
               </form>
             </CardContent>
           </Card>

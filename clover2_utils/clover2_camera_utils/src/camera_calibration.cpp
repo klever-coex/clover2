@@ -1,5 +1,7 @@
 #include <clover2_camera_utils/camera_calibration.hpp>
+#include <clover2_camera_utils/util/config_catalog.hpp>
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cv_bridge/cv_bridge.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <sensor_msgs/image_encodings.hpp>
@@ -18,6 +20,8 @@ namespace {
 
 constexpr const char* k_image_topic_name = "image_raw";
 constexpr const char* k_set_camera_info_service_name = "set_camera_info";
+constexpr const char* k_target_config_dir = "target_config_dir";
+const std::vector<std::string> k_target_config_extensions = {".json"};
 
 std::string format_calibration_description(
     const clover2_camera_utils_msgs::action::CalibrateCamera::Result& result) {
@@ -54,6 +58,15 @@ std::string format_calibration_description(
 
 camera_calibration::camera_calibration(const rclcpp::NodeOptions& options)
     : clover2_common::node("camera_calibration", options) {
+    declare_and_watch_parameter<std::string>(
+        k_target_config_dir,
+        ament_index_cpp::get_package_share_directory("clover2_camera_utils") +
+            "/config/boards",
+        [](const rclcpp::Parameter& parameter) {
+            // Construction validates the root without scanning its contents.
+            (void)util::config_catalog(parameter.as_string());
+        },
+        "Directory containing calibration target profiles");
     data::sample_selector_config::declare_parameters(
         m_sample_selector_config, *get_node_parameters_watcher_interface());
     m_session_callback_group =
@@ -71,6 +84,9 @@ camera_calibration::camera_calibration(const rclcpp::NodeOptions& options)
         "~/finish",
         std::bind(&camera_calibration::handle_finish_calibration, this, _1, _2),
         rclcpp::ServicesQoS(), m_session_callback_group);
+    m_list_configs_service = create_service<list_configs>(
+        "~/list_target_configs",
+        std::bind(&camera_calibration::handle_list_target_configs, this, _1, _2));
 
     RCLCPP_INFO(get_logger(), "Camera calibration Action server is ready");
 }
@@ -80,6 +96,33 @@ camera_calibration::~camera_calibration() {
     m_action_server.reset();
     data::sample_selector_config::undeclare_parameters(
         *get_node_parameters_watcher_interface());
+}
+
+void camera_calibration::handle_list_target_configs(
+    list_configs::Request::SharedPtr,
+    list_configs::Response::SharedPtr response) {
+    try {
+        const util::config_catalog catalog(
+            get_parameter(k_target_config_dir).as_string(),
+            k_target_config_extensions);
+        response->paths = catalog.list(
+            [logger = get_logger()](const std::filesystem::path& path) {
+                try {
+                    calibration::target::factory::instance().create(path);
+                    return true;
+                } catch (const std::exception& error) {
+                    RCLCPP_WARN(logger, "Skipping calibration config '%s': %s",
+                                path.c_str(), error.what());
+                    return false;
+                }
+            });
+        response->success = true;
+    } catch (const std::exception& error) {
+        RCLCPP_WARN(get_logger(), "Failed to list configs for '%s': %s",
+                    k_target_config_dir, error.what());
+        response->success = false;
+        response->message = "Could not scan the configured directory";
+    }
 }
 
 rclcpp_action::GoalResponse camera_calibration::handle_goal(
@@ -124,8 +167,11 @@ void camera_calibration::handle_accepted(
     }
 
     try {
+        const util::config_catalog catalog(
+            get_parameter(k_target_config_dir).as_string(),
+            k_target_config_extensions);
         auto target = calibration::target::factory::instance().create(
-            goal->target_config_path);
+            catalog.resolve(goal->target_config_path));
         auto algorithm = calibration::algorithm::factory::instance().create(
             goal->calibration_method);
         auto [session_it, unused] =

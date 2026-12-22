@@ -63,6 +63,8 @@ using pending_finish = pending_service_reply<finish_response>;
 using pending_cancel =
     pending_service_reply<cancel_http_response>;
 using pending_apply = pending_service_reply<apply_response>;
+using config_paths = std::vector<std::string>;
+using pending_configs = pending_service_reply<config_paths>;
 
 }  // namespace
 
@@ -76,6 +78,9 @@ protected:
     // std::vector<std::string> capabilities() const override;
 
 private:
+    void handle_configs(http::core::request_context ctx,
+                        http::endpoint::deferred_reply<config_paths> reply);
+
     static calibration_status to_status(
         const calibration_client::session& session);
 
@@ -148,6 +153,11 @@ void calibration_server::on_initialize() {
         std::make_shared<clover2_camera_utils::calibration_client>(
             m_node_context, calibration_node, m_calibration_group);
 
+    m_server->get<config_paths>(
+        "/api/camera/calibration/configs",
+        std::bind(&calibration_server::handle_configs, this,
+                  std::placeholders::_1, std::placeholders::_2));
+
     m_server->post<calibration_goal, calibration_accepted>(
         "/api/camera/calibration/sessions",
         std::bind(&calibration_server::handle_start, this,
@@ -178,6 +188,66 @@ void calibration_server::on_initialize() {
         "/api/camera/calibration/sessions/{id}/apply",
         std::bind(&calibration_server::handle_apply, this,
                   std::placeholders::_1, std::placeholders::_2));
+}
+
+void calibration_server::handle_configs(
+    http::core::request_context /*ctx*/,
+    http::endpoint::deferred_reply<config_paths> reply) {
+    const auto client = m_calibration_client->target_configs_client();
+    if (!client->service_is_ready()) {
+        reply.error_json(503, "Calibration config service is not available");
+        return;
+    }
+
+    auto pending = std::make_shared<pending_configs>(reply);
+    pending->timer = rclcpp::create_wall_timer(
+        std::chrono::seconds(5),
+        [weak = std::weak_ptr<pending_configs>(pending),
+         weak_client = std::weak_ptr<calibration_client::configs_client>(client)]() {
+            if (auto state = weak.lock()) {
+                std::lock_guard lock(state->mutex);
+                if (auto response = state->take_reply()) {
+                    if (const auto config_client = weak_client.lock();
+                        config_client && state->request_id) {
+                        config_client->remove_pending_request(*state->request_id);
+                    }
+                    response->error_json(504, "Timed out loading calibration configs");
+                }
+            }
+        }, m_calibration_group, m_node_context->get_node_base_interface().get(),
+        m_node_context->get_node_timers_interface().get(), false);
+
+    std::lock_guard lock(pending->mutex);
+    try {
+        const auto request = client->async_send_request(
+            std::make_shared<calibration_client::list_configs::Request>(),
+            [pending](calibration_client::configs_client::SharedFuture future) {
+                std::lock_guard callback_lock(pending->mutex);
+                if (auto response = pending->take_reply()) {
+                    try {
+                        const auto configs = future.get();
+                        if (configs->success) {
+                            (*response)(configs->paths, 200);
+                        } else {
+                            response->error_json(500, configs->message);
+                        }
+                    } catch (const std::exception&) {
+                        response->error_json(500, "Failed to receive calibration configs");
+                    }
+                }
+            });
+        pending->request_id = request.request_id;
+        pending->timer->reset();
+    } catch (const std::exception& error) {
+        if (pending->request_id) {
+            client->remove_pending_request(*pending->request_id);
+        }
+        RCLCPP_ERROR(get_logger(), "Failed to request calibration configs: %s",
+                     error.what());
+        if (auto response = pending->take_reply()) {
+            response->error_json(500, "Failed to request calibration configs");
+        }
+    }
 }
 
 void calibration_server::handle_cancel(
