@@ -16,11 +16,13 @@ To manage frames on Klever quadcopters, we utilize the ROS package [tf2](https:/
 Example of frame arrangement in space
 ```
 
+<br>
+
 The primary frames in the `clover2` package follow the [REP 105](https://reps.openrobotics.org/rep-0105/) convention:
 
 * `base_link` — Coordinate system attached to the quadcopter body
 * `odom` — Coordinate system relative to the flight controller's initialization point
-* `map` – Coordinate system relative to the [marker map](./ArucoMap) (this name can be customized in the configuration, though we recommend using the standard name for compatibility)
+* `map` – Coordinate system relative to the [marker map](../Setup/RPi/ArucoMap) (this name can be customized in the configuration, though we recommend using the standard name for compatibility)
 
 In this hierarchy, `base_link` moves and rotates alongside the quadcopter, while `odom` and `map` serve as fixed reference systems to determine the vehicle's position in space.
 

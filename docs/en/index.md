@@ -1,13 +1,14 @@
-# clover2 documentation
+# clover2
 
 ```{toctree}
 :titlesonly:
-:maxdepth: 1
+:maxdepth: 2
 :hidden:
 
 Assembly
 Setup
 Programming
+Simulator
 AdditionalEquipment
 UsefulInformation
 ```
@@ -19,6 +20,8 @@ UsefulInformation
 
 Klever 5 CODE
 ```
+
+<br>
 
 **Klever** is an educational quadcopter kit engineered with industry standards in mind. The kit provides everything required for assembly, configuration, and advanced autonomous operation.
 
@@ -42,4 +45,4 @@ To begin your journey with the quadcopter kit, refer to the following guides:
 - {doc}`Assembly Guide <Assembly>`: Everything you need to know to put your kit together.
 - {doc}`Setup Guide <Setup>`: Easy steps to calibrate and configure your device.
 - {doc}`Development Guide <Programming>`: Get connected and start your first programming project.
-- {doc}`Project Insights: <UsefulInformation>`: Learn more about the tech behind `clover2`.
+- {doc}`Project Insights <UsefulInformation>`: Learn more about the tech behind `clover2`.

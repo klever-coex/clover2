@@ -21,12 +21,14 @@ TOOLING ?= clover2
 COMPOSE := $(TOOLING) version compose --mode $(BUILD_MODE)
 CLOVER2_GIT_HASH := $(shell $(COMPOSE) --field git_hash)
 CLOVER2_VERSION := $(shell $(COMPOSE) --field version)
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
 
 ifeq ($(strip $(CLOVER2_VERSION)),)
 $(error clover2 version compose failed (check BUILD_MODE '$(BUILD_MODE)' and that the clover2 CLI is installed))
 endif
 
 export CLOVER2_VERSION
+export SOURCE_DATE_EPOCH
 export REGISTRY
 export BUILD_MODE
 export PROJECT_DIR

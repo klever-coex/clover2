@@ -14,11 +14,13 @@ drone = Clover2()
 drone = Clover2("my_drone")
 
 display = drone.display()
-if display is None:
+if display is None or not display.valid:
     raise RuntimeError("Display driver not available")
 ```
 
 `Clover2` serves as a wrapper around a ROS 2 node. Upon instantiation, the node is initialized, and a background thread is launched to handle ROS 2 operations.
+
+The client waits for the driver service for 1 second. If the driver does not answer, the client does not raise an exception and stays invalid (`display.valid == False`), so check `valid` before sending images.
 
 By default, the client connects to the driver at the path `/display`. 
 If your driver is located at a different path, pass the path as an argument to `display()`:

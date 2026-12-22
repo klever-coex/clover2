@@ -2,15 +2,20 @@
     <arg name="use_sim_time" default="false" />
     <arg name="ns" default="" />
 
-    <arg name="display" default="false" />
+    <arg name="status_screen" default="true" />
+    <arg name="driver" default="ssd1306_i2c" /> <!-- mock or ssd1306_i2c -->
 
     <arg name="params_file" default="$(find-pkg-share clover2_bringup)/params/klever5.yaml" />
 
-    <node pkg="clover2_display" exec="driver" name="display" namespace="$(var ns)"
-        if="$(var display)">
+    <node pkg="clover2_display" exec="driver" name="display" namespace="$(var ns)">
         <param name="use_sim_time" value="$(var use_sim_time)" />
 
+        <param name="driver" value="$(var driver)" />
         <param from="$(var params_file)" />
     </node>
 
+    <node pkg="clover2_display" exec="status_screen.py" name="status_screen" namespace="$(var ns)/display" if="$(var status_screen)">
+        <param name="use_sim_time" value="$(var use_sim_time)" />
+        <param from="$(var params_file)" />
+    </node>
 </launch>

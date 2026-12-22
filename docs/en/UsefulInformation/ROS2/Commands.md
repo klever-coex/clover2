@@ -1,6 +1,6 @@
 # ROS 2 Commands
 
-```{figure} @assets@/common/programming/ros2/terminal-linux-commands.webp
+```{figure} @assets@/common/useful-information/ros2/commands/terminal-linux-commands.webp
 :alt: Рисунок 1 — Пример команд Linux в терминале
 :width: 90%
 :align: center
@@ -16,12 +16,6 @@ When working with ROS 2, the terminal is your primary interface. It is essential
 While the terminal does not replace a code editor, it is indispensable for gaining real-time insights into your system. If your quadcopter stops receiving sensor data, a node fails to launch, or a required topic is missing, the terminal is your first line of defense.
 
 This guide provides a collection of essential Linux and ROS 2 commands frequently used during development and debugging.
-
-```{contents}
-:depth: 2
-:local:
-:class: custom-toc
-```
 
 ## Basic Linux Commands
 
@@ -89,13 +83,15 @@ To exit `less` viewer, press `q`.
 
 The `ros2` command is organized into subcommands. For example, `ros2 topic list` is used for interacting with topics, while `ros2 node` is used for managing nodes.
 
-```{figure} @assets@/common/programming/ros2/terminal-ros2-topic.webp
+```{figure} @assets@/common/useful-information/ros2/commands/terminal-ros2-topic.webp
 :alt: Рисунок 2 — Пример команд ros2 node и ros2 topic
 :width: 90%
 :align: center
 
 Example of `ros2 node` and `ros2 topic` commands
 ```
+
+<br>
 
 ### Help
 

@@ -3,6 +3,7 @@
     <arg name="ns" default="" />
 
     <arg name="led_strip" default="false" />
+    <arg name="led_count" default="100"/>
 
     <arg name="params_file" default="$(find-pkg-share clover2_bringup)/params/klever5.yaml" />
 
@@ -11,6 +12,7 @@
         <param name="use_sim_time" value="$(var use_sim_time)" />
 
         <param from="$(var params_file)" />
+        <param name="led_count" value="$(var led_count)" />
     </node>
 
 </launch>
