@@ -1,136 +1,141 @@
-#include <clover2/optical_flow/diagnostics/flow_task.hpp>
-#include <clover2/optical_flow/optical_flow.hpp>
+// clover2
+#include <clover2_optical_flow/diagnostics/flow_task.hpp>
+#include <clover2_optical_flow/estimator/factory.hpp>
+#include <clover2_optical_flow/optical_flow.hpp>
+
+// libs
 #include <cv_bridge/cv_bridge.hpp>
+#include <image_transport/image_transport.hpp>
 #include <sensor_msgs/image_encodings.hpp>
+
+// TF2
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/exceptions.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
+// STL
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <string>
 
-namespace clover2::optical_flow {
+namespace {
+constexpr static const double k_debug_scale = 5.0;
+}
+
+namespace clover2_optical_flow {
 
 optical_flow::optical_flow(const rclcpp::NodeOptions& options)
-    : clover2_common::node("optical_flow", options)
-    , m_prev_stamp(0) {
+    : clover2_common::node("optical_flow", options) {
     auto diagnostics = get_node_diagnostics_interface();
     diagnostics->add<diagnostics::flow_task>();
     diagnostics->get<diagnostics::flow_task>().set_clock(get_clock());
 
-    declare_and_watch_parameter<int>(
-        "roi", m_roi_px,
+    declare_and_watch_parameter<int>(  //
+        "roi", m_roi_px,               //
         [this](const rclcpp::Parameter& p) {
+            std::lock_guard<std::mutex> guard(m_state_mtx);
             m_roi_px = p.as_int();
-            m_prev.release();
-        },
-        "Centered square ROI size in pixels; non-positive uses the largest "
-        "square");
-    declare_and_watch_parameter<int>(
-        "max_corners", m_max_corners,
-        [this](const rclcpp::Parameter& p) { m_max_corners = p.as_int(); },
-        "Maximum number of Shi-Tomasi corners");
-    declare_and_watch_parameter<double>(
+            m_reference.reset();
+        });
+
+    declare_and_watch_parameter<std::string>(
+        "estimator", m_estimator_id,  //
+        [this](const rclcpp::Parameter& p) {
+            m_estimator_id = p.as_string();
+            if (m_estimator) {
+                reset_estimator();
+            }
+        });
+
+    declare_and_watch_parameter<double>(  //
         "max_interval", m_max_interval,
-        [this](const rclcpp::Parameter& p) { m_max_interval = p.as_double(); },
-        "Maximum interval between frames in seconds");
-    declare_and_watch_parameter<double>(
-        "fb_threshold", m_fb_threshold,
-        [this](const rclcpp::Parameter& p) { m_fb_threshold = p.as_double(); },
-        "Maximum forward/backward tracking error in pixels");
-    declare_and_watch_parameter<double>(
-        "ransac_threshold", m_ransac_threshold,
-        [this](const rclcpp::Parameter& p) {
-            m_ransac_threshold = p.as_double();
-        },
-        "Homography RANSAC reprojection threshold in pixels");
-    declare_and_watch_parameter<double>(
-        "debug_scale", m_debug_scale,
-        [this](const rclcpp::Parameter& p) { m_debug_scale = p.as_double(); },
-        "Scale of the flow arrow in the debug image");
-    declare_and_watch_parameter<bool>(
+        [this](const rclcpp::Parameter& p) {  //
+            m_max_interval = p.as_double();
+        });
+
+    declare_and_watch_parameter<bool>(  //
         "calc_flow_gyro", m_calc_flow_gyro,
-        [this](const rclcpp::Parameter& p) { m_calc_flow_gyro = p.as_bool(); },
-        "Calculate flow gyro from TF transforms");
-    declare_and_watch_parameter<double>(
-        "flow_gyro_default", m_flow_gyro_default,
+        [this](const rclcpp::Parameter& p) {  //
+            m_calc_flow_gyro = p.as_bool();
+        });
+
+    declare_and_watch_parameter<std::string>(
+        "tf.local_frame", m_local_frame_id,  //
         [this](const rclcpp::Parameter& p) {
-            m_flow_gyro_default = p.as_double();
-        },
-        "Default flow gyro value");
+            m_local_frame_id = p.as_string();
+        });
 
-    m_roi_px = get_parameter("roi").as_int();
-    m_max_corners = get_parameter("max_corners").as_int();
-    m_max_interval = get_parameter("max_interval").as_double();
-    m_fb_threshold = get_parameter("fb_threshold").as_double();
-    m_ransac_threshold = get_parameter("ransac_threshold").as_double();
-    m_debug_scale = get_parameter("debug_scale").as_double();
-    m_calc_flow_gyro = get_parameter("calc_flow_gyro").as_bool();
-    m_flow_gyro_default = get_parameter("flow_gyro_default").as_double();
+    declare_and_watch_parameter<std::string>(
+        "tf.robot_frame", m_fcu_frame_id,
+        [this](const rclcpp::Parameter& p) {  //
+            m_fcu_frame_id = p.as_string();
+        });
 
-    m_local_frame_id = declare_parameter<std::string>(
-        "mavros.local_position.tf.frame_id", m_local_frame_id);
-    m_fcu_frame_id = declare_parameter<std::string>(
-        "mavros.local_position.tf.child_frame_id", m_fcu_frame_id);
-    const auto flow_topic =
-        declare_parameter<std::string>("flow_topic", "mavros/px4flow/raw/send");
+    reset_estimator();
 
     m_tf_buffer = std::make_unique<tf2_ros::Buffer>(get_clock());
     m_tf_listener = std::make_unique<tf2_ros::TransformListener>(*m_tf_buffer);
 
     m_flow_pub = create_publisher<mavros_msgs::msg::OpticalFlowRad>(
-        flow_topic, rclcpp::SystemDefaultsQoS());
+        "mavros/px4flow/raw/send", rclcpp::SystemDefaultsQoS());
     m_debug_pub =
         create_publisher<sensor_msgs::msg::Image>("~/debug", rclcpp::QoS(1));
 
     const auto camera_qos = rclcpp::QoS(1).best_effort().durability_volatile();
-    m_camera_info_sub = create_subscription<sensor_msgs::msg::CameraInfo>(
-        "~/input/camera_info", camera_qos,
-        std::bind(&optical_flow::camera_info_callback, this,
-                  std::placeholders::_1));
-    m_image_sub = create_subscription<sensor_msgs::msg::Image>(
-        "~/input/image_raw", camera_qos,
-        std::bind(&optical_flow::flow_callback, this, std::placeholders::_1));
+    m_camera_sub = image_transport::create_camera_subscription(
+        this, "~/input/image_raw",
+        [this](
+            const sensor_msgs::msg::Image::ConstSharedPtr& image,
+            const sensor_msgs::msg::CameraInfo::ConstSharedPtr& camera_info) {
+            flow_callback(image, camera_info);
+        },
+        "raw", camera_qos.get_rmw_qos_profile());
 
-    RCLCPP_INFO(get_logger(), "Lucas-Kanade optical flow started");
+    RCLCPP_INFO(get_logger(), "Optical flow started");
 }
 
-void optical_flow::camera_info_callback(
-    const sensor_msgs::msg::CameraInfo::ConstSharedPtr& msg) {
-    std::lock_guard<std::mutex> guard(m_camera_info_mtx);
-    if (msg->width == 0 || msg->height == 0 || msg->k[0] <= 0 ||
-        msg->k[4] <= 0) {
-        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                             "Invalid CameraInfo");
-        return;
-    }
-
-    const cv::Size size(msg->width, msg->height);
-    if (size != m_camera_size) {
-        m_prev.release();
-    }
-    m_camera_size = size;
-    m_camera_model.fromCameraInfo(msg);
+void optical_flow::reset_estimator() {
+    m_estimator = estimator::factory::instance().create(m_estimator_id, *this);
 }
 
 void optical_flow::flow_callback(
-    const sensor_msgs::msg::Image::ConstSharedPtr& msg) {
-    std::lock_guard<std::mutex> camera_info_guard(m_camera_info_mtx);
-    if (!m_camera_model.initialized()) {
+    const sensor_msgs::msg::Image::ConstSharedPtr& msg,
+    const sensor_msgs::msg::CameraInfo::ConstSharedPtr& camera_info) {
+    std::lock_guard<std::mutex> guard(m_state_mtx);
+    if (!detail::valid_frame_geometry(*msg, *camera_info)) {
+        m_reference.reset();
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                             "Waiting for CameraInfo");
+                             "Invalid image or incompatible CameraInfo");
         return;
     }
 
-    cv::Mat full_image;
+    if (!m_camera_info ||
+        !detail::same_camera_geometry(*m_camera_info, *camera_info)) {
+        m_reference.reset();
+        m_camera_model.fromCameraInfo(camera_info);
+        m_camera_info = camera_info;
+    }
+
+    cv_bridge::CvImageConstPtr cv_image;
     try {
-        full_image = cv_bridge::toCvShare(msg, "mono8")->image;
-    } catch (const cv_bridge::Exception& e) {
+        cv_image = cv_bridge::toCvShare(msg, "mono8");
+    } catch (const std::exception& e) {
+        m_reference.reset();
         RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 1000,
                               "Cannot convert camera image: %s", e.what());
+        return;
+    }
+
+    const cv::Mat& full_image = cv_image->image;
+    if (full_image.empty() || full_image.type() != CV_8UC1 ||
+        static_cast<std::uint32_t>(full_image.cols) != msg->width ||
+        static_cast<std::uint32_t>(full_image.rows) != msg->height) {
+        m_reference.reset();
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                             "Invalid converted camera image");
         return;
     }
 
@@ -143,30 +148,33 @@ void optical_flow::flow_callback(
     const cv::Point2d roi_offset(roi.x, roi.y);
     const rclcpp::Time current_stamp(msg->header.stamp);
 
-    if (m_prev.empty() || m_prev.size() != image.size()) {
-        store_frame(image, current_stamp);
+    if (m_reference.image().size() != image.size()) {
+        m_reference.store(image, current_stamp);
         return;
     }
-    const double dt = (current_stamp - m_prev_stamp).seconds();
-    if (dt <= 0.0 || dt > m_max_interval) {
-        store_frame(image, current_stamp);
+    const auto integration_time_us =
+        m_reference.integration_time_us(current_stamp, m_max_interval);
+    if (!integration_time_us) {
+        m_reference.store(image, current_stamp);
         return;
     }
 
     try {
-        const lk_result result = track_lk(m_prev, image, m_max_corners,
-                                          m_fb_threshold, m_ransac_threshold);
-        const auto flow = median_lk_flow(result, roi_offset,
-                                         m_camera_model.fullIntrinsicMatrix(),
-                                         m_camera_model.distortionCoeffs());
-        publish_debug(msg, image, result, flow ? flow->pixels : cv::Point2d());
+        const estimator::result result =
+            m_estimator->estimate(m_reference.image(), image, roi_offset,
+                                  m_camera_model.intrinsicMatrix(),
+                                  m_camera_model.distortionCoeffs());
+        publish_debug(msg, image, result,
+                      result.value ? result.value->pixels : cv::Point2d());
 
-        if (flow) {
+        if (result.value) {
+            const auto& flow = *result.value;
             geometry_msgs::msg::Vector3Stamped flow_camera;
             geometry_msgs::msg::Vector3Stamped flow_fcu;
             flow_camera.header = msg->header;
-            flow_camera.vector.x = flow->normalized.y;
-            flow_camera.vector.y = -flow->normalized.x;
+            flow_camera.vector.x = flow.normalized.y;
+            flow_camera.vector.y = -flow.normalized.x;
+
             try {
                 m_tf_buffer->transform(flow_camera, flow_fcu, m_fcu_frame_id,
                                        std::chrono::milliseconds(20));
@@ -177,9 +185,10 @@ void optical_flow::flow_callback(
                 RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
                                      "Cannot transform flow to FCU: %s",
                                      e.what());
-                store_frame(image, current_stamp);
+                m_reference.store(image, current_stamp);
                 return;
             }
+
             get_node_diagnostics_interface()
                 ->get<diagnostics::flow_task>()
                 .update_required_tf(true);
@@ -188,14 +197,13 @@ void optical_flow::flow_callback(
                 std::isfinite(flow_fcu.vector.y)) {
                 mavros_msgs::msg::OpticalFlowRad flow_msg;
                 flow_msg.header = msg->header;
-                flow_msg.integration_time_us =
-                    static_cast<std::uint32_t>(std::llround(dt * 1.0e6));
+                flow_msg.integration_time_us = *integration_time_us;
                 flow_msg.time_delta_distance_us = 0;
                 flow_msg.integrated_x = flow_fcu.vector.x;
                 flow_msg.integrated_y = flow_fcu.vector.y;
-                flow_msg.integrated_xgyro = m_flow_gyro_default;
-                flow_msg.integrated_ygyro = m_flow_gyro_default;
-                flow_msg.integrated_zgyro = m_flow_gyro_default;
+                flow_msg.integrated_xgyro = NAN;
+                flow_msg.integrated_ygyro = NAN;
+                flow_msg.integrated_zgyro = NAN;
                 flow_msg.distance = -1.0;
                 flow_msg.temperature = 0;
                 flow_msg.quality = static_cast<std::uint8_t>(
@@ -203,8 +211,9 @@ void optical_flow::flow_callback(
 
                 if (m_calc_flow_gyro) {
                     try {
-                        auto flow_gyro_camera = calc_flow_gyro(
-                            msg->header.frame_id, m_prev_stamp, current_stamp);
+                        auto flow_gyro_camera =
+                            calc_flow_gyro(msg->header.frame_id,
+                                           m_reference.stamp(), current_stamp);
                         geometry_msgs::msg::Vector3Stamped flow_gyro_fcu;
                         m_tf_buffer->transform(flow_gyro_camera, flow_gyro_fcu,
                                                m_fcu_frame_id);
@@ -225,15 +234,15 @@ void optical_flow::flow_callback(
         }
     } catch (const cv::Exception& e) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
-                             "LK frame rejected: %s", e.what());
+                             "Optical flow frame rejected: %s", e.what());
     }
 
-    store_frame(image, current_stamp);
+    m_reference.store(image, current_stamp);
 }
 
 void optical_flow::publish_debug(
     const sensor_msgs::msg::Image::ConstSharedPtr& source, const cv::Mat& image,
-    const lk_result& result, const cv::Point2d& pixel_flow) {
+    const estimator::result& result, const cv::Point2d& pixel_flow) {
     if (m_debug_pub->get_subscription_count() == 0) {
         return;
     }
@@ -241,22 +250,21 @@ void optical_flow::publish_debug(
     cv::Mat debug;
     cv::cvtColor(image, debug, cv::COLOR_GRAY2BGR);
     const cv::Point center(debug.cols / 2, debug.rows / 2);
-    const cv::Point end(center.x + cvRound(pixel_flow.x * m_debug_scale),
-                        center.y + cvRound(pixel_flow.y * m_debug_scale));
+    const cv::Point end(center.x + cvRound(pixel_flow.x * k_debug_scale),
+                        center.y + cvRound(pixel_flow.y * k_debug_scale));
     const cv::Scalar color(0, 220, 255);
     cv::arrowedLine(debug, center, end, color, 2, cv::LINE_AA, 0, 0.2);
 
-    const auto inliers =
-        std::count(result.inliers.begin(), result.inliers.end(), true);
     const cv::String lines[] = {
-        cv::format("LK inliers/good/detected: %d/%d/%d",
-                   static_cast<int>(inliers),
-                   static_cast<int>(result.p0.size()),
+        cv::format("Flow inliers/good/detected: %d/%d/%d",
+                   static_cast<int>(result.inliers),
+                   static_cast<int>(result.tracked),
                    static_cast<int>(result.detected)),
         cv::format("quality: %.3f", result.quality),
         cv::format("median flow: %.2f, %.2f px", pixel_flow.x, pixel_flow.y),
     };
-    for (std::size_t i = 0; i < std::size(lines); ++i) {
+
+    for (size_t i = 0; i < std::size(lines); ++i) {
         cv::putText(debug, lines[i], cv::Point(6, 18 + 20 * i),
                     cv::FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv::LINE_AA);
     }
@@ -264,12 +272,6 @@ void optical_flow::publish_debug(
     cv_bridge::CvImage output(source->header,
                               sensor_msgs::image_encodings::BGR8, debug);
     m_debug_pub->publish(*output.toImageMsg());
-}
-
-void optical_flow::store_frame(const cv::Mat& image,
-                               const rclcpp::Time& stamp) {
-    image.copyTo(m_prev);
-    m_prev_stamp = stamp;
 }
 
 geometry_msgs::msg::Vector3Stamped optical_flow::calc_flow_gyro(
@@ -288,6 +290,7 @@ geometry_msgs::msg::Vector3Stamped optical_flow::calc_flow_gyro(
     geometry_msgs::msg::Vector3Stamped flow;
     flow.header.frame_id = frame_id;
     flow.header.stamp = curr;
+
     const auto diff = ((curr_rot - prev_rot) * prev_rot.inverse()) * 2.0;
     flow.vector.x = -diff.x();
     flow.vector.y = -diff.y();
@@ -295,8 +298,8 @@ geometry_msgs::msg::Vector3Stamped optical_flow::calc_flow_gyro(
     return flow;
 }
 
-}  // namespace clover2::optical_flow
+}  // namespace clover2_optical_flow
 
 #include <rclcpp_components/register_node_macro.hpp>
 
-RCLCPP_COMPONENTS_REGISTER_NODE(clover2::optical_flow::optical_flow)
+RCLCPP_COMPONENTS_REGISTER_NODE(clover2_optical_flow::optical_flow)

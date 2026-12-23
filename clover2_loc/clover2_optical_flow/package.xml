@@ -20,6 +20,7 @@
   <depend>tf2</depend>
   <depend>geometry_msgs</depend>
   <depend>image_geometry</depend>
+  <depend>image_transport</depend>
   <depend>libopencv-dev</depend>
   <depend>mavros_msgs</depend>
   <depend>rcl_interfaces</depend>

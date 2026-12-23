@@ -8,7 +8,7 @@
 // STL
 #include <string>
 
-namespace clover2::optical_flow::diagnostics {
+namespace clover2_optical_flow::diagnostics {
 
 class flow_task : public diagnostic_updater::DiagnosticTask {
 public:
@@ -27,4 +27,4 @@ private:
     rclcpp::Time m_last_flow_stamp;
     double m_last_quality{0.0};
 };
-}  // namespace clover2::optical_flow::diagnostics
+}  // namespace clover2_optical_flow::diagnostics

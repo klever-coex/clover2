@@ -1,4 +1,5 @@
-#include <clover2/optical_flow/diagnostics/flow_task.hpp>
+// clover2
+#include <clover2_optical_flow/diagnostics/flow_task.hpp>
 
 // ROS2
 #include <diagnostic_msgs/msg/diagnostic_status.hpp>
@@ -6,7 +7,7 @@
 // STL
 #include <string>
 
-namespace clover2::optical_flow::diagnostics {
+namespace clover2_optical_flow::diagnostics {
 
 flow_task::flow_task(const std::string& name)
     : diagnostic_updater::DiagnosticTask(name) {}
@@ -51,4 +52,4 @@ void flow_task::run(diagnostic_updater::DiagnosticStatusWrapper& stat) {
     }
 }
 
-}  // namespace clover2::optical_flow::diagnostics
+}  // namespace clover2_optical_flow::diagnostics

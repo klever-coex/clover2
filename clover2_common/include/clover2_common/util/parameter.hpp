@@ -20,8 +20,11 @@ void declare_parameter_if_not_declared(
     const ParameterDescriptor& parameter_descriptor = ParameterDescriptor()) {
     auto value = rclcpp::ParameterValue(default_value);
 
-    if (!node->has_parameter(parameter_name)) {
-        node->declare_parameter(parameter_name, value, parameter_descriptor);
+    auto param_iface = node->get_node_parameters_interface();
+
+    if (!param_iface->has_parameter(parameter_name)) {
+        param_iface->declare_parameter(parameter_name, value,
+                                       parameter_descriptor);
     }
 }
 
@@ -32,7 +35,10 @@ void safe_declare_and_get(
     const ParameterDescriptor& parameter_descriptor = ParameterDescriptor()) {
     declare_parameter_if_not_declared(node, parameter_name, default_value,
                                       parameter_descriptor);
-    node->template get_parameter<ParameterT>(parameter_name, read_value);
+
+    auto param_iface = node->get_node_parameters_interface();
+    auto pv = param_iface->get_parameter(parameter_name).get_parameter_value();
+    read_value = pv.template get<ParameterT>();
 }
 
 template <typename NodeT, typename ParameterT>
