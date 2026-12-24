@@ -23,11 +23,6 @@ rclcpp_components_register_node(${PROJECT_NAME}
   EXECUTABLE camera_calibration
 )
 
-install(
-  DIRECTORY launch
-  DESTINATION share/${PROJECT_NAME}
-)
-
 # Copy profiles even with ament's symlink install: the catalog does not follow
 # links to files outside its root.
 install(

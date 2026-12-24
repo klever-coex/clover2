@@ -19,6 +19,8 @@ You can navigate the menu using either mouse or keyboard:
 │   └── feature_detector — Enable/Disable Aruco detection on the main camera
 ├── front_camera — Front camera settings
 │   └── enable — Enable/Disable the front camera
+├── camera_calibration — Camera calibration service
+│   └── enable — Start the calibration service (default: false)
 ├── optical_flow — Optical Flow settings
 │   └── enable — Enable/Disable Optical Flow
 ├── localization — ArUco tag map localization settings

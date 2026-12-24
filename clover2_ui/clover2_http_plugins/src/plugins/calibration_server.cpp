@@ -75,7 +75,6 @@ public:
 
 protected:
     void on_initialize() override;
-    // std::vector<std::string> capabilities() const override;
 
 private:
     void handle_configs(http::core::request_context ctx,
