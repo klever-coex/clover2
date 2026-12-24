@@ -1,0 +1,5 @@
+---
+bool success
+string message
+# Sorted paths relative to the configured catalog root.
+string[] paths

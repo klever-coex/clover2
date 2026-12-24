@@ -12,6 +12,7 @@
     <arg name="fcu_bridge.fcu_conn" default="uart" />
 
     <arg name="front_camera.enable" default="false" />
+    <arg name="camera_calibration.enable" default="false" />
 
     <arg name="indication.led_strip" default="true" />
     <arg name="indication.led_count" default="100" />
@@ -77,6 +78,14 @@
         <arg name="map_server_node" value="$(var root_ns)/map_server" />
         <arg name="feature_detector" value="false" />
         <arg name="optical_flow" value="false" />
+    </include>
+
+    <include
+        file="$(find-pkg-share clover2_bringup)/launch/vision/camera_calibration.launch.xml"
+        if="$(var camera_calibration.enable)"
+    >
+        <arg name="use_sim_time" value="$(var use_sim_time)" />
+        <arg name="params_file" value="$(var params_file)" />
     </include>
 
     <include file="$(find-pkg-share clover2_bringup)/launch/snippets/fcu_bridge.launch.xml">

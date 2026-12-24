@@ -20,6 +20,15 @@ front_camera:
       default: false
       description: "Enable front camera"
 
+camera_calibration:
+  type: object
+  description: "Camera calibration settings"
+  fields:
+    enable:
+      type: bool
+      default: false
+      description: "Enable the camera calibration server"
+
 optical_flow:
   type: object
   description: "Optical flow"

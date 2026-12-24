@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   BookOpenText,
+  Camera,
   ChevronDown,
   ChevronRight,
   EthernetPort,
@@ -81,6 +82,7 @@ const MENU: NavSection[] = [
     items: [
       { key: 'map', labelKey: route('/map').labelKey, icon: Map, to: '/map' },
       { key: 'video', labelKey: route('/video').labelKey, icon: Video, to: '/video' },
+      { key: 'calibration', labelKey: route('/calibration').labelKey, icon: Camera, to: '/calibration' },
       { key: 'settings', labelKey: route('/settings').labelKey, icon: Settings, to: '/settings' },
     ],
   },

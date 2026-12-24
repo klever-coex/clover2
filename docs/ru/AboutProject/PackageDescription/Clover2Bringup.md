@@ -13,6 +13,7 @@ launch/
 │   ├── 2d_lidar.launch.xml
 │   └── thermal_camera.launch.xml
 ├── vision/                  # обработка изображения
+│   ├── camera_calibration.launch.xml
 │   ├── camera_pipeline.launch.xml
 │   ├── feature_detector.launch.xml
 │   └── optical_flow.launch.xml
@@ -35,6 +36,7 @@ launch/
 | `main_camera.enable`                    | `true`       | Запуск основной камеры и её пайплайна               |
 | `main_camera.feature_detector`          | `true`       | Запуск детектора признаков                          |
 | `front_camera.enable`                   | `false`      | Запуск фронтальной камеры                           |
+| `camera_calibration.enable`             | `false`      | Запуск сервиса калибровки камер                     |
 | `optical_flow.enable`                   | `true`       | Запуск оптического потока                           |
 | `fcu_bridge.fcu_conn`                   | `uart`       | Тип соединения с FCU                                |
 | `localization.aruco_tracker.enable`     | `true`       | Запуск трекера ArUco-маркеров                       |

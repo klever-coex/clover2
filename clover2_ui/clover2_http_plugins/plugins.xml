@@ -10,5 +10,10 @@
             type="clover2_http_plugins::settings_server"
             base_class_type="clover2_http::base_plugin"
         />
+        <class 
+            name="calibration_server"
+            type="clover2_http_plugins::calibration_server"
+            base_class_type="clover2_http::base_plugin"
+        />
     </library>
 </class_libraries>

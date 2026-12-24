@@ -11,6 +11,7 @@
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
+  <exec_depend>clover2_camera_utils</exec_depend>
   <exec_depend>clover2_description</exec_depend>
   <exec_depend>clover2_display</exec_depend>
 

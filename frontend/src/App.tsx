@@ -14,6 +14,7 @@ import { NodesPage } from './pages/ros2/NodesPage.tsx';
 import { TopicDetailPage } from './pages/ros2/TopicDetailPage.tsx';
 import { TopicsPage } from './pages/ros2/TopicsPage.tsx';
 import { VideoPage } from './pages/video/VideoPage.tsx';
+import { CalibrationPage } from './pages/calibration/CalibrationPage.tsx';
 
 const MapPage = lazy(() => import('./pages/map/MapPage.tsx'));
 const DiagnosticsPage = lazy(() => import('./pages/diagnostics/DiagnosticsPage.tsx'));
@@ -42,6 +43,7 @@ export default function App() {
             }
           />
           <Route path="/video" element={<VideoPage />} />
+          <Route path="/calibration" element={<CalibrationPage />} />
           <Route path="/ros2/nodes" element={<NodesPage />} />
           <Route path="/ros2/nodes/detail" element={<NodeDetailPage />} />
           <Route path="/ros2/topics" element={<TopicsPage />} />
