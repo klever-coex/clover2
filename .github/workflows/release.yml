@@ -43,6 +43,8 @@ jobs:
           fetch-depth: 0
 
       - uses: klever-coex/clover2-cli@v0.0.7
+        with:
+          version: '0.0.7'
 
       - name: Prepare version
         id: prepare
