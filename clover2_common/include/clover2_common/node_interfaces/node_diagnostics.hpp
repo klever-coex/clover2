@@ -59,6 +59,8 @@ public:
     RCLCPP_PUBLIC
     ~NodeDiagnostics() override;
 
+    using NodeDiagnosticsInterface::add;
+
     /** @brief Add a diagnostic task. */
     RCLCPP_PUBLIC
     void add(diagnostic_updater::DiagnosticTask& task) override;
@@ -80,14 +82,18 @@ protected:
     RCLCPP_PUBLIC
     void remove_by_type(std::type_index type) override;
 
+    RCLCPP_PUBLIC
+    diagnostic_handle add_callback(const std::string& name,
+                                   diagnostic_callback callback) override;
+
 private:
     RCLCPP_DISABLE_COPY(NodeDiagnostics)
-
-    std::shared_ptr<diagnostic_updater::Updater> m_updater;
 
     std::unordered_map<std::type_index,
                        std::unique_ptr<diagnostic_updater::DiagnosticTask>>
         m_diagnostic_tasks;
+
+    std::shared_ptr<diagnostic_registry> m_registry;
 };
 
 }  // namespace clover2_common::node_interfaces

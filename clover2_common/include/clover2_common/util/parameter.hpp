@@ -4,6 +4,7 @@
 #include <clover2_common/node_interfaces/node_parameters_watcher_interface.hpp>
 
 // ROS2
+#include <rclcpp/node_interfaces/get_node_parameters_interface.hpp>
 #include <rclcpp/parameter_map.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -20,7 +21,8 @@ void declare_parameter_if_not_declared(
     const ParameterDescriptor& parameter_descriptor = ParameterDescriptor()) {
     auto value = rclcpp::ParameterValue(default_value);
 
-    auto param_iface = node->get_node_parameters_interface();
+    auto param_iface =
+        rclcpp::node_interfaces::get_node_parameters_interface(node);
 
     if (!param_iface->has_parameter(parameter_name)) {
         param_iface->declare_parameter(parameter_name, value,
@@ -36,7 +38,8 @@ void safe_declare_and_get(
     declare_parameter_if_not_declared(node, parameter_name, default_value,
                                       parameter_descriptor);
 
-    auto param_iface = node->get_node_parameters_interface();
+    auto param_iface =
+        rclcpp::node_interfaces::get_node_parameters_interface(node);
     auto pv = param_iface->get_parameter(parameter_name).get_parameter_value();
     read_value = pv.template get<ParameterT>();
 }
@@ -80,6 +83,24 @@ void declare_and_watch_parameter(
     parameters_watcher.declare_and_watch_parameter(
         name, rclcpp::ParameterValue(default_value), cb, descriptor,
         ignore_override);
+}
+
+inline rcl_interfaces::msg::ParameterDescriptor integer_range(
+    std::int64_t min, std::int64_t max) {
+    rcl_interfaces::msg::ParameterDescriptor descriptor;
+    auto& range = descriptor.integer_range.emplace_back();
+    range.from_value = min;
+    range.to_value = max;
+    return descriptor;
+}
+
+inline rcl_interfaces::msg::ParameterDescriptor float_range(double min,
+                                                            double max) {
+    rcl_interfaces::msg::ParameterDescriptor descriptor;
+    auto& range = descriptor.floating_point_range.emplace_back();
+    range.from_value = min;
+    range.to_value = max;
+    return descriptor;
 }
 
 }  // namespace clover2_common::util
