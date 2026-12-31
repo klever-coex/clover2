@@ -17,13 +17,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         with:
           types: |
-            feature
             feat
             fix
-            bug
             docs
-            documentation
             refactor
+            ci
+            build
+            perf
+            test
+            chore
+            revert
             release
           ignoreLabels: |
             dependencies

@@ -7,6 +7,7 @@
 
 AboutProject/DockerUsage
 AboutProject/PackageDescription
+AboutProject/ReleaseChannels
 ```
 
 `clover2` — проект с открытым исходным кодом, предназначенный для программирования летающей робототехники. Это логическое продолжение проекта [clover](https://github.com/copterexpress/clover), переработанное и перенесённое на ROS 2.

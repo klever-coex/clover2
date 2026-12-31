@@ -1,12 +1,9 @@
 ARG BASE_IMAGE=ros:jazzy-ros-base
-ARG SHORT_NAME="short"
-ARG CLOVER2_VERSION
 ARG ROS_DISTRO=jazzy
-ARG TARGETPLATFORM
 
 FROM ${BASE_IMAGE} AS rosdep-depend
 ARG ROS_DISTRO
-COPY tooling/docker/* /clover2/
+COPY tooling/docker/rosdep-parse.sh /clover2/
 
 WORKDIR /ws
 
@@ -19,7 +16,6 @@ RUN /clover2/rosdep-parse.sh /ws/src $ROS_DISTRO --dependency-types=exec > /clov
 FROM ${BASE_IMAGE} AS core
 ARG ROS_DISTRO
 ARG TARGETPLATFORM
-COPY tooling/docker/* /clover2/
 
 RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
 
@@ -55,22 +51,7 @@ RUN --mount=type=cache,id=apt-ros-${TARGETPLATFORM},target=/var/cache/apt,sharin
     apt-get update -y && \
     cat /tmp/apt-depends.txt | xargs apt-get install -y --no-install-recommends
 
-FROM core AS source
-
-WORKDIR /clover2_ws
-COPY --parents ./clover2*/ /clover2_ws/src/
-
-FROM source AS builder
-ARG ROS_DISTRO
-ARG TARGETPLATFORM
-ARG CLOVER2_VERSION
-ENV CCACHE_DIR="/root/.ccache"
-ENV CLOVER2_VERSION=${CLOVER2_VERSION}
-
-RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
-
-COPY tooling/docker/* /clover2/
-WORKDIR /clover2_ws
+FROM core AS build-deps
 
 RUN --mount=type=cache,id=apt-ros-${TARGETPLATFORM},target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=apt-ros-${TARGETPLATFORM},target=/var/lib/apt/lists,sharing=locked \
@@ -79,24 +60,23 @@ RUN --mount=type=cache,id=apt-ros-${TARGETPLATFORM},target=/var/cache/apt,sharin
         ccache \
         ros-${ROS_DISTRO}-ament-cmake-gtest
 
+FROM build-deps AS builder
+WORKDIR /clover2_ws
+COPY tooling/docker/build_ros.sh tooling/docker/test_ros.sh /clover2/
+COPY --parents ./clover2*/ /clover2_ws/src/
+
+ENV CCACHE_DIR=/root/.ccache
+ENV CCACHE_MAXSIZE=1G
+ARG CLOVER2_VERSION
 RUN --mount=type=cache,id=ccache-${TARGETPLATFORM},target=${CCACHE_DIR} \
-    ccache -M 5G
+    ccache -z && \
+    /clover2/build_ros.sh "${CCACHE_DIR}" /opt/clover2 "--cmake-args -DBUILD_TESTING=1" && \
+    ccache -s && \
+    /clover2/test_ros.sh && \
+    rm -rf build log
 
-RUN touch /clover2_ws/src/clover2_common/CMakeLists.txt
-
-RUN --mount=type=cache,id=ccache-${TARGETPLATFORM},target=${CCACHE_DIR} \
-    --mount=type=cache,id=ros-build-${TARGETPLATFORM},target=/clover2_ws/build \
-    /clover2/build_ros.sh ${CCACHE_DIR} /opt/clover2 "--cmake-args -DBUILD_TESTING=1"
-
-FROM builder AS test
-ARG TARGETPLATFORM
-
-RUN --mount=type=cache,id=ros-build-${TARGETPLATFORM},target=/clover2_ws/build \
-    /clover2/test_ros.sh
-
-# from empty image
 FROM scratch AS test-results
-COPY --from=test /test-results /
+COPY --from=builder /test-results /
 
 FROM core AS clover2-ros
 

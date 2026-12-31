@@ -1,0 +1,79 @@
+name: Prepare version
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare a release line or advance the development version on master
+        type: choice
+        options: [prepare, development]
+        required: true
+      version:
+        description: Numeric base version (e.g. 0.3.0)
+        required: true
+        type: string
+      dry_run:
+        description: Preview branch and package changes without pushing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: klever-coex/clover2-cli@v0.1.0
+        with:
+          version: 0.1.0
+      - name: Plan and synchronize package versions
+        id: plan
+        env:
+          OP: ${{ inputs.operation }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          plan=$(clover2 release "$OP" --version "$VERSION" --json)
+          echo "$plan"
+          echo "$plan" | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_OUTPUT"
+          git switch --detach "$(jq -r .sha <<< "$plan")"
+          clover2 version set "$VERSION" --json
+          clover2 version check
+          git add -u -- tooling/tooling.json frontend/package{,-lock}.json ':(glob)**/package.xml'
+          git diff --exit-code
+          git diff --cached --stat
+          git diff --cached >> "$GITHUB_STEP_SUMMARY"
+      - name: Open version PR
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          BASE: ${{ steps.plan.outputs.branch }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          CREATE: ${{ steps.plan.outputs.create_branch }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          gh auth setup-git
+          if [[ "$CREATE" == true ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BASE" -f sha="$SHA"
+          fi
+          if git diff --cached --quiet; then
+            echo "$BASE already contains version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="ci/version-${BASE//\//-}-$VERSION"
+          title="release: prepare $VERSION for $BASE"
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git commit -m "$title"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base "$BASE" --head "$branch" --title "$title" \
+            --body "Synchronize the package manifests and npm lockfile for $VERSION."

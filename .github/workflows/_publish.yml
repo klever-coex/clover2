@@ -1,0 +1,54 @@
+name: Publish images
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      mode:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ inputs.mode }}
+
+jobs:
+  publish:
+    name: GHCR
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The digest format and tag rules belong to the workflow revision.
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.revision != github.sha && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-clover2-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Assemble and promote verified multi-platform images
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}/clover2/
+          BUILD_MODE: ${{ inputs.mode }}
+          CLOVER2_GIT_HASH: ${{ inputs.revision }}
+          CLOVER2_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COMMIT_EPOCH=$(git log -1 --format=%ct "$CLOVER2_GIT_HASH")
+          export COMMIT_EPOCH
+          python3 tooling/docker/promote.py "$RUNNER_TEMP/digests"
