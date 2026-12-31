@@ -23,30 +23,26 @@ concurrency:
 jobs:
   publish:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [clover2-docs, clover2-frontend, ros]
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
           persist-credentials: false
-      - name: Skip superseded development builds
-        id: current
-        if: inputs.mode == 'master'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ inputs.revision }}
-        run: |
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          if [[ "$tip" != "$REVISION" ]]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: ./.github/actions/docker-bake
-        if: steps.current.outputs.skip != 'true'
+      - uses: actions/download-artifact@v8
         with:
-          target: ${{ matrix.target }}
-          build-mode: ${{ inputs.mode }}
-          git-hash: ${{ inputs.revision }}
-          version: ${{ inputs.version }}
-          cache-epoch: ${{ vars.CACHE_EPOCH }}
-          push: 'true'
+          pattern: digest-clover2-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Promote verified manifests by digest
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}/clover2/
+          BUILD_MODE: ${{ inputs.mode }}
+          CLOVER2_GIT_HASH: ${{ inputs.revision }}
+          CLOVER2_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tooling/docker/promote.py "$RUNNER_TEMP/digests"

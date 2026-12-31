@@ -66,8 +66,12 @@ jobs:
   verify:
     if: ${{ !inputs.dry_run }}
     needs: plan
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/_verify.yml
     with:
+      stage_images: true
       revision: ${{ needs.plan.outputs.sha }}
       version: ${{ needs.plan.outputs.version }}
 

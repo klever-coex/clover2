@@ -9,6 +9,10 @@ on:
       version:
         required: false
         type: string
+      stage_images:
+        description: Push temporary images for promotion after the checks pass
+        type: boolean
+        default: false
       cache_epoch:
         description: Cache epoch set by a manual Build reset in this run
         required: false
@@ -18,11 +22,10 @@ on:
       version:
         value: ${{ jobs.metadata.outputs.version }}
 
-permissions:
-  contents: read
-
 jobs:
   metadata:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}
@@ -51,11 +54,14 @@ jobs:
         run: python3 -m unittest tooling/docker/test_docker_tags.py
 
   lint:
+    permissions:
+      contents: read
     needs: metadata
     uses: ./.github/workflows/lint.yml
     with:
       revision: ${{ needs.metadata.outputs.revision }}
 
+  # Only this job inherits the caller's package permissions.
   docker:
     needs: metadata
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
@@ -63,9 +69,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: clover2-docs
-          - target: clover2-frontend
-          - target: ros,ros-test
+          - image: clover2-docs
+          - image: clover2-frontend
+          - image: clover2-ros
+            targets: ros,ros-test
             cache-scope: ros
     steps:
       - uses: actions/checkout@v7
@@ -73,14 +80,14 @@ jobs:
           ref: ${{ needs.metadata.outputs.revision }}
           persist-credentials: false
       - uses: ./.github/actions/docker-bake
+        id: bake
         with:
-          target: ${{ matrix.target }}
-          build-mode: develop
+          target: ${{ matrix.targets || matrix.image }}
+          stage-image: ${{ inputs.stage_images && matrix.image || '' }}
           git-hash: ${{ needs.metadata.outputs.revision }}
           version: ${{ needs.metadata.outputs.version }}
           cache-scope: ${{ matrix.cache-scope }}
           cache-epoch: ${{ inputs.cache_epoch || vars.CACHE_EPOCH }}
-          push: 'false'
       - name: Require ROS test reports and passing tests
         if: matrix.cache-scope == 'ros'
         run: |
@@ -92,8 +99,30 @@ jobs:
           name: test-results
           path: test-results
           if-no-files-found: error
+          overwrite: true
+
+      - name: Record the staged image digest
+        if: inputs.stage_images
+        env:
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ steps.bake.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid Bake digest for $IMAGE"
+            exit 1
+          fi
+          echo "$DIGEST" > "$RUNNER_TEMP/$IMAGE.digest"
+          echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: inputs.stage_images
+        with:
+          name: digest-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.digest
+          if-no-files-found: error
+          overwrite: true
 
   ci-gate:
+    permissions: {}
     if: always()
     needs: [metadata, lint, docker]
     runs-on: ubuntu-latest

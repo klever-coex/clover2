@@ -47,22 +47,32 @@ jobs:
     needs: reset-cache
     if: >-
       ${{ !cancelled() && !failure() &&
+          (github.event_name != 'push' || github.ref != 'refs/heads/master') &&
           (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/_verify.yml
     with:
       revision: ${{ github.sha }}
       cache_epoch: ${{ needs.reset-cache.outputs.epoch }}
 
+  verify-dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_verify.yml
+    with:
+      revision: ${{ github.sha }}
+      stage_images: true
+
   publish-dev:
-    needs: verify
-    if: >-
-      ${{ !cancelled() && needs.verify.result == 'success' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    needs: verify-dev
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/_publish.yml
     with:
       revision: ${{ github.sha }}
-      version: ${{ needs.verify.outputs.version }}
+      version: ${{ needs.verify-dev.outputs.version }}
       mode: master
