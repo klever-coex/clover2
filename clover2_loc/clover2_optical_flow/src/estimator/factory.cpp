@@ -10,7 +10,7 @@
 
 namespace clover2_optical_flow::estimator {
 
-factory::factory() {  //
+factory::factory() {
     add<lk>();
     add<phase>();
 }
@@ -18,6 +18,10 @@ factory::factory() {  //
 factory& factory::instance() {
     static factory inst;
     return inst;
+}
+
+bool factory::has(const std::string& name) const {
+    return m_builders.find(name) != m_builders.end();
 }
 
 factory::value_type factory::create(

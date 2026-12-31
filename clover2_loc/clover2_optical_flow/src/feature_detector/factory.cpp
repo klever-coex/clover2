@@ -20,9 +20,14 @@ factory& factory::instance() {
     return inst;
 }
 
+bool factory::has(const std::string& name) const {
+    return m_builders.find(name) != m_builders.end();
+}
+
 factory::value_type factory::create(
     const std::string& name, base::required_interfaces interfaces) const {
     auto it = m_builders.find(name);
+
     if (it == m_builders.end()) {
         std::ostringstream oss;
         oss << "unknown feature detector '" << name << "'; available:";

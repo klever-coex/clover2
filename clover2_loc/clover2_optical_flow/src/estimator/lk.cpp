@@ -1,5 +1,6 @@
 // clover2
 #include <clover2_common/util/parameter.hpp>
+#include <clover2_optical_flow/detail/parameter.hpp>
 #include <clover2_optical_flow/estimator/lk.hpp>
 #include <clover2_optical_flow/feature_detector/factory.hpp>
 
@@ -10,36 +11,40 @@
 // STL
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
 namespace clover2_optical_flow::estimator {
 
+namespace {
+const auto k_window_size = clover2_common::util::integer_range(3, 255);
+const auto k_positive_threshold =
+    clover2_common::util::float_range(std::numeric_limits<double>::denorm_min(),
+                                      std::numeric_limits<double>::max());
+}  // namespace
+
 lk::config lk::config::declare_parameters(
     base::required_interfaces interfaces) {
-    auto declare = [&interfaces](const std::string& n, auto& v) {
-        clover2_common::util::safe_declare_and_get(&interfaces, "lk." + n, v);
-    };
+    using detail::declare_and_watch_parameter;
 
-    lk::config cfg;
-    declare("window_size", cfg.window_size);
-    declare("fb_threshold", cfg.fb_threshold);
-    declare("ransac_threshold", cfg.ransac_threshold);
-    declare("feature_detector", cfg.feature_detector);
+    config cfg;
+    declare_and_watch_parameter(interfaces, "lk.window_size", cfg.window_size,
+                                {}, k_window_size);
+    declare_and_watch_parameter(interfaces, "lk.fb_threshold", cfg.fb_threshold,
+                                {}, k_positive_threshold);
+    declare_and_watch_parameter(interfaces, "lk.ransac_threshold",
+                                cfg.ransac_threshold, {}, k_positive_threshold);
+    declare_and_watch_parameter(
+        interfaces, "lk.feature_detector", cfg.feature_detector,
+        [](const rclcpp::Parameter& p) {
+            if (!feature_detector::factory::instance().has(p.as_string())) {
+                throw std::invalid_argument("Unknown lk.feature_detector: " +
+                                            p.as_string());
+            }
+        });
 
     return cfg;
-}
-
-void lk::config::undeclare_parameters(base::required_interfaces interfaces) {
-    auto undeclare = [&interfaces](const std::string& v) {
-        interfaces.get_node_parameters_interface()->  //
-            undeclare_parameter("lk." + v);
-    };
-
-    undeclare("window_size");
-    undeclare("fb_threshold");
-    undeclare("ransac_threshold");
-    undeclare("feature_detector");
 }
 
 lk::lk(base::required_interfaces interfaces, config cfg)
@@ -60,10 +65,10 @@ lk::lk(base::required_interfaces interfaces, config cfg)
     m_p1.reserve(capacity);
     m_inliers.reserve(capacity);
     m_fb_errors.reserve(capacity);
-    m_undistort_points.reserve(2 * capacity);
-    m_normalized.reserve(2 * capacity);
+    m_corrected0.reserve(capacity);
+    m_corrected1.reserve(capacity);
     m_pixel_deltas.reserve(capacity);
-    m_norm_deltas.reserve(capacity);
+    m_corrected_deltas.reserve(capacity);
 }
 
 void lk::clear_tracking_state() {
@@ -78,170 +83,111 @@ void lk::clear_tracking_state() {
     m_fb_errors.clear();
 }
 
-void lk::forward_backward_filter(const cv::Mat& first, const cv::Mat& second,
-                                 const std::vector<cv::Point2f>& initial_points,
-                                 std::vector<cv::Point2f>& first_points,
-                                 std::vector<cv::Point2f>& second_points,
-                                 std::vector<double>& fb_errors) {
-    first_points.clear();
-    second_points.clear();
-    fb_errors.clear();
-
+void lk::forward_backward_filter(const cv::Mat& first, const cv::Mat& second) {
     const auto window = cv::Size(m_cfg.window_size, m_cfg.window_size);
     const cv::TermCriteria criteria(
         cv::TermCriteria::COUNT | cv::TermCriteria::EPS, 30, 0.01);
 
-    cv::calcOpticalFlowPyrLK(first, second,   //
-                             initial_points,  //
-                             m_fpoints,       //
-                             m_fstatus,       //
-                             cv::noArray(),   //
-                             window,          //
-                             3, criteria, 0, 1e-4);
-    cv::calcOpticalFlowPyrLK(second, first,  //
-                             m_fpoints,      //
-                             m_bpoints,      //
-                             m_bstatus,      //
-                             cv::noArray(),  //
-                             window,         //
-                             3, criteria, 0, 1e-4);
+    cv::calcOpticalFlowPyrLK(first, second, m_points, m_fpoints, m_fstatus,
+                             cv::noArray(), window, 3, criteria, 0, 1e-4);
+    cv::calcOpticalFlowPyrLK(second, first, m_fpoints, m_bpoints, m_bstatus,
+                             cv::noArray(), window, 3, criteria, 0, 1e-4);
 
-    for (size_t i = 0; i < initial_points.size(); ++i) {
+    for (size_t i = 0; i < m_points.size(); ++i) {
         const auto& tracked_point = m_fpoints[i];
         const bool inside =
             tracked_point.x >= 0 && tracked_point.x < second.cols &&
             tracked_point.y >= 0 && tracked_point.y < second.rows;
 
-        const double fb_error = cv::norm(m_bpoints[i] - initial_points[i]);
-        if (m_fstatus[i] == 0 || m_bstatus[i] == 0 || !inside ||
-            !(fb_error < m_cfg.fb_threshold)) {
+        if (!m_fstatus[i] || !m_bstatus[i] || !inside) {
             continue;
         }
 
-        first_points.push_back(initial_points[i]);
-        second_points.push_back(tracked_point);
-        fb_errors.push_back(fb_error);
+        const double fb_error = cv::norm(m_bpoints[i] - m_points[i]);
+        if (fb_error < m_cfg.fb_threshold) {
+            m_p0.push_back(m_points[i]);
+            m_p1.push_back(tracked_point);
+            m_fb_errors.push_back(fb_error);
+        }
     }
 }
 
-void lk::track_lk(const cv::Mat& first, const cv::Mat& second, size_t& detected,
-                  double& quality) {
-    clear_tracking_state();
+void lk::filter_homography(const cv::Point& offset,
+                           const camera_geometry& camera) {
+    camera.undistort_points(m_p0, m_corrected0, offset);
+    camera.undistort_points(m_p1, m_corrected1, offset);
 
-    m_feature_detector->detect(first, m_points);
-    detected = m_points.size();
-    if (m_points.empty()) {
+    if (m_p0.size() < 8) {
+        m_inliers.assign(m_p0.size(), 1);
         return;
     }
 
-    forward_backward_filter(first, second,  //
-                            m_points,       //
-                            m_p0, m_p1,     //
-                            m_fb_errors);
-
-    if (m_p0.empty()) {
-        return;
+    // A planar scene induces a homography in undistorted pixel coordinates.
+    if (cv::findHomography(m_corrected0, m_corrected1, cv::RANSAC,
+                           m_cfg.ransac_threshold, m_inliers)
+            .empty()) {
+        m_inliers.clear();
     }
+}
 
-    m_inliers.assign(m_p0.size(), true);
-    if (m_p0.size() >= 8) {
-        cv::findHomography(m_p0,                    //
-                           m_p1,                    //
-                           cv::RANSAC,              //
-                           m_cfg.ransac_threshold,  //
-                           m_ransac_mask);
+flow lk::median_lk_flow(const camera_geometry& camera) {
+    m_pixel_deltas.clear();
+    m_corrected_deltas.clear();
 
-        if (!m_ransac_mask.empty()) {
-            for (size_t i = 0; i < m_inliers.size(); ++i) {
-                m_inliers[i] = m_ransac_mask.at<unsigned char>(i) != 0;
-            }
+    for (size_t i = 0; i < m_inliers.size(); ++i) {
+        if (m_inliers[i]) {
+            m_pixel_deltas.push_back(m_p1[i] - m_p0[i]);
+            m_corrected_deltas.push_back(m_corrected1[i] - m_corrected0[i]);
         }
     }
 
-    const auto selected = static_cast<double>(
-        std::count(m_inliers.begin(), m_inliers.end(), true));
-    if (selected == 0) {
-        return;
+    const auto median_delta = [this](std::vector<cv::Point2d>& deltas) {
+        const auto x = [](const cv::Point2d& delta) { return delta.x; };
+        const auto y = [](const cv::Point2d& delta) { return delta.y; };
+        return cv::Point2d(median(deltas.begin(), deltas.end(), x),
+                           median(deltas.begin(), deltas.end(), y));
+    };
+
+    return {camera.normalize_delta(median_delta(m_corrected_deltas)),
+            median_delta(m_pixel_deltas)};
+}
+
+result lk::estimate(const cv::Mat& first, const cv::Mat& second,
+                    const cv::Rect& roi, const camera_geometry& camera) {
+    clear_tracking_state();
+
+    result output;
+    m_feature_detector->detect(first, m_points);
+    output.detected = m_points.size();
+
+    if (m_points.empty()) {
+        return output;
+    }
+
+    forward_backward_filter(first, second);
+    output.tracked = m_p0.size();
+
+    if (m_p0.empty()) {
+        return output;
+    }
+
+    filter_homography(roi.tl(), camera);
+    output.inliers = std::count(m_inliers.begin(), m_inliers.end(), 1);
+
+    if (output.inliers == 0) {
+        return output;
     }
 
     const double median_fb = median(m_fb_errors.begin(), m_fb_errors.end(),
                                     [](double error) { return error; });
-    const double q_points = std::min(1.0, selected / 50.0);
-    const double q_inliers = selected / detected;
+    const double q_points = std::min(1.0, output.inliers / 50.0);
+    const double q_inliers =
+        static_cast<double>(output.inliers) / output.detected;
     const double q_fb = std::exp(-median_fb);
     const double q_residual = std::exp(-median_fb / 0.5);
 
-    quality = std::pow(q_points * q_inliers * q_fb * q_residual, 0.25);
-}
-
-std::optional<flow> lk::median_lk_flow(const cv::Point2d& roi_offset,
-                                       cv::InputArray camera_matrix,
-                                       cv::InputArray distortion) {
-    m_undistort_points.clear();
-    m_normalized.clear();
-
-    size_t count = 0;
-    for (size_t i = 0; i < m_inliers.size(); ++i) {
-        if (!m_inliers[i]) {
-            continue;
-        }
-
-        const cv::Point2d p0 = cv::Point2d(m_p0[i]) + roi_offset;
-        const cv::Point2d p1 = cv::Point2d(m_p1[i]) + roi_offset;
-
-        m_undistort_points.push_back(p0);
-        m_undistort_points.push_back(p1);
-        ++count;
-    }
-
-    if (count == 0) {
-        return std::nullopt;
-    }
-
-    cv::undistortPoints(m_undistort_points, m_normalized, camera_matrix,
-                        distortion);
-
-    m_pixel_deltas.clear();
-    m_norm_deltas.clear();
-
-    for (size_t i = 0; i < count; ++i) {
-        m_pixel_deltas.push_back(m_undistort_points[2 * i + 1] -
-                                 m_undistort_points[2 * i]);
-        m_norm_deltas.push_back(m_normalized[2 * i + 1] - m_normalized[2 * i]);
-    }
-
-    const auto delta_x = [](const cv::Point2d& delta) { return delta.x; };
-    const auto delta_y = [](const cv::Point2d& delta) { return delta.y; };
-
-    flow ret;
-    ret.normalized.x =
-        median(m_norm_deltas.begin(), m_norm_deltas.end(), delta_x);
-    ret.normalized.y =
-        median(m_norm_deltas.begin(), m_norm_deltas.end(), delta_y);
-    ret.pixels.x =
-        median(m_pixel_deltas.begin(), m_pixel_deltas.end(), delta_x);
-    ret.pixels.y =
-        median(m_pixel_deltas.begin(), m_pixel_deltas.end(), delta_y);
-
-    return ret;
-}
-
-result lk::estimate(const cv::Mat& first, const cv::Mat& second,
-                    const cv::Point2d& roi_offset, cv::InputArray camera_matrix,
-                    cv::InputArray distortion) {
-    double quality = 0.0;
-    size_t detected = 0;
-
-    track_lk(first, second, detected, quality);
-
-    result output;
-
-    output.detected = detected;
-    output.tracked = m_p0.size();
-    output.inliers = std::count(m_inliers.begin(), m_inliers.end(), true);
-    output.quality = quality;
-    output.value = median_lk_flow(roi_offset, camera_matrix, distortion);
-
+    output.quality = std::pow(q_points * q_inliers * q_fb * q_residual, 0.25);
+    output.value = median_lk_flow(camera);
     return output;
 }
 

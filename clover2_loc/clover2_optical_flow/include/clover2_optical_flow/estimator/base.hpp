@@ -1,7 +1,8 @@
 #pragma once
 
 // clover2
-#include <clover2_common/node_context.hpp>
+#include <clover2_camera_utils/camera_geometry.hpp>
+#include <clover2_optical_flow/detail/parameter.hpp>
 
 // OpenCV
 #include <opencv2/core.hpp>
@@ -28,17 +29,21 @@ struct result {
 
 class base {
 public:
-    using required_interfaces = rclcpp::node_interfaces::NodeInterfaces<
-        rclcpp::node_interfaces::NodeParametersInterface>;
+    using camera_geometry = clover2_camera_utils::camera_geometry;
+    using required_interfaces = detail::parameter_interfaces;
 
     using unique_ptr = std::unique_ptr<base>;
 
     virtual ~base() = default;
 
+    virtual cv::Mat prepare_frame(const cv::Mat& raw, const cv::Rect& roi,
+                                  camera_geometry&) {
+        return raw(roi);
+    }
+
     virtual result estimate(const cv::Mat& first, const cv::Mat& second,
-                            const cv::Point2d& roi_offset,
-                            cv::InputArray camera_matrix,
-                            cv::InputArray distortion) = 0;
+                            const cv::Rect& roi,
+                            const camera_geometry& camera) = 0;
 };
 
 }  // namespace clover2_optical_flow::estimator

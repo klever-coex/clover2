@@ -24,14 +24,13 @@ public:
         std::string feature_detector{"grid_shi_tomasi"};
 
         static config declare_parameters(base::required_interfaces interfaces);
-        static void undeclare_parameters(base::required_interfaces interfaces);
     };
 
     explicit lk(base::required_interfaces interfaces, config cfg);
 
     result estimate(const cv::Mat& first, const cv::Mat& second,
-                    const cv::Point2d& roi_offset, cv::InputArray camera_matrix,
-                    cv::InputArray distortion) override;
+                    const cv::Rect& roi,
+                    const camera_geometry& camera) override;
 
 private:
     template <typename IteratorT, typename ProjectionT>
@@ -39,35 +38,25 @@ private:
         const auto size = std::distance(first, last);
         const auto middle = first + size / 2;
 
-        std::nth_element(first, middle, last,
-                         [&projection](const auto& lhs, const auto& rhs) {
-                             return projection(lhs) < projection(rhs);
-                         });
+        const auto less = [&projection](const auto& lhs, const auto& rhs) {
+            return projection(lhs) < projection(rhs);
+        };
+        std::nth_element(first, middle, last, less);
 
         const double upper = projection(*middle);
         if (size % 2 != 0) {
             return upper;
         }
 
-        const auto lower = std::max_element(
-            first, middle, [&projection](const auto& lhs, const auto& rhs) {
-                return projection(lhs) < projection(rhs);
-            });
-
+        const auto lower = std::max_element(first, middle, less);
         return (projection(*lower) + upper) / 2.0;
     }
 
     void clear_tracking_state();
-    void forward_backward_filter(const cv::Mat& first, const cv::Mat& second,
-                                 const std::vector<cv::Point2f>& initial_points,
-                                 std::vector<cv::Point2f>& first_points,
-                                 std::vector<cv::Point2f>& second_points,
-                                 std::vector<double>& fb_errors);
-    void track_lk(const cv::Mat& first, const cv::Mat& second, size_t& detected,
-                  double& quality);
-    std::optional<flow> median_lk_flow(const cv::Point2d& roi_offset,
-                                       cv::InputArray camera_matrix,
-                                       cv::InputArray distortion);
+    void forward_backward_filter(const cv::Mat& first, const cv::Mat& second);
+    void filter_homography(const cv::Point& offset,
+                           const camera_geometry& camera);
+    flow median_lk_flow(const camera_geometry& camera);
 
     feature_detector::base::unique_ptr m_feature_detector;
     config m_cfg;
@@ -79,14 +68,13 @@ private:
     std::vector<unsigned char> m_bstatus;
     std::vector<cv::Point2f> m_p0;
     std::vector<cv::Point2f> m_p1;
-    std::vector<bool> m_inliers;
+    std::vector<unsigned char> m_inliers;
     std::vector<double> m_fb_errors;
-    cv::Mat m_ransac_mask;
 
-    std::vector<cv::Point2d> m_undistort_points;
-    std::vector<cv::Point2d> m_normalized;
+    std::vector<cv::Point2f> m_corrected0;
+    std::vector<cv::Point2f> m_corrected1;
     std::vector<cv::Point2d> m_pixel_deltas;
-    std::vector<cv::Point2d> m_norm_deltas;
+    std::vector<cv::Point2d> m_corrected_deltas;
 };
 
 }  // namespace clover2_optical_flow::estimator

@@ -16,7 +16,6 @@ public:
         int block_size{7};
 
         static config declare_parameters(base::required_interfaces interfaces);
-        static void undeclare_parameters(base::required_interfaces interfaces);
     };
 
     explicit shi_tomasi(config cfg);

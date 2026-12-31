@@ -17,7 +17,6 @@ public:
         int grid_size{8};
 
         static config declare_parameters(base::required_interfaces interfaces);
-        static void undeclare_parameters(base::required_interfaces interfaces);
     };
 
     explicit grid_shi_tomasi(config cfg);

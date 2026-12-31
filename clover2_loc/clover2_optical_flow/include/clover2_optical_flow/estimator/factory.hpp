@@ -7,7 +7,9 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace clover2_optical_flow::estimator {
@@ -29,6 +31,7 @@ public:
         };
     }
 
+    bool has(const std::string& name) const;
     value_type create(const std::string& name,
                       base::required_interfaces interfaces) const;
 

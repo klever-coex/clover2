@@ -1,5 +1,6 @@
 // clover2
 #include <clover2_common/util/parameter.hpp>
+#include <clover2_optical_flow/detail/parameter.hpp>
 #include <clover2_optical_flow/feature_detector/grid_shi_tomasi.hpp>
 
 // OpenCV
@@ -8,53 +9,37 @@
 // STL
 #include <atomic>
 #include <cstddef>
-#include <stdexcept>
+#include <limits>
+#include <string>
+#include <utility>
 
 namespace clover2_optical_flow::feature_detector {
 
 grid_shi_tomasi::config grid_shi_tomasi::config::declare_parameters(
     base::required_interfaces interfaces) {
-    auto declare = [&interfaces](const std::string& n, auto& v) {
-        clover2_common::util::safe_declare_and_get(&interfaces,
-                                                   "grid_shi_tomasi." + n, v);
-    };
+    using clover2_common::util::float_range;
+    using clover2_common::util::integer_range;
+    using detail::declare_and_watch_parameter;
 
-    grid_shi_tomasi::config cfg;
-    declare("max_corners", cfg.max_corners);
-    declare("quality_level", cfg.quality_level);
-    declare("min_distance", cfg.min_distance);
-    declare("block_size", cfg.block_size);
-    declare("grid_size", cfg.grid_size);
-
+    const auto prefix = std::string(name) + ".";
+    config cfg;
+    declare_and_watch_parameter(interfaces, prefix + "max_corners",
+                                cfg.max_corners, {}, integer_range(1, 10000));
+    declare_and_watch_parameter(
+        interfaces, prefix + "quality_level", cfg.quality_level, {},
+        float_range(std::numeric_limits<double>::denorm_min(), 1.0));
+    declare_and_watch_parameter(interfaces, prefix + "min_distance",
+                                cfg.min_distance, {},
+                                float_range(0.0, 16384.0));
+    declare_and_watch_parameter(interfaces, prefix + "block_size",
+                                cfg.block_size, {}, integer_range(2, 255));
+    declare_and_watch_parameter(interfaces, prefix + "grid_size", cfg.grid_size,
+                                {}, integer_range(1, 64));
     return cfg;
 }
 
-void grid_shi_tomasi::config::undeclare_parameters(
-    base::required_interfaces interfaces) {
-    auto undeclare = [&interfaces](const std::string& v) {
-        interfaces.get_node_parameters_interface()->undeclare_parameter(
-            "grid_shi_tomasi." + v);
-    };
-
-    undeclare("max_corners");
-    undeclare("quality_level");
-    undeclare("min_distance");
-    undeclare("block_size");
-    undeclare("grid_size");
-}
-
 grid_shi_tomasi::grid_shi_tomasi(config cfg)
-    : m_cfg(std::move(cfg)) {
-    if (m_cfg.grid_size <= 0) {
-        throw std::invalid_argument(
-            "Feature detector grid size must be positive");
-    }
-
-    if (m_cfg.max_corners <= 0) {
-        throw std::invalid_argument(
-            "Feature detector max corners must be positive");
-    }
-}
+    : m_cfg(std::move(cfg)) {}
 
 size_t grid_shi_tomasi::max_points() const {
     return static_cast<size_t>(m_cfg.max_corners);

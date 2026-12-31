@@ -9,13 +9,14 @@
 #include <string>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace clover2_optical_flow::feature_detector {
 
 class factory {
 public:
-    using value_type = std::unique_ptr<base>;
+    using value_type = base::unique_ptr;
     using builder_type = std::function<value_type(base::required_interfaces)>;
 
     static factory& instance();
@@ -30,6 +31,7 @@ public:
         };
     }
 
+    bool has(const std::string& name) const;
     value_type create(const std::string& name,
                       base::required_interfaces interfaces) const;
 

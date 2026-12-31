@@ -1,7 +1,7 @@
 #pragma once
 
 // clover2
-#include <clover2_common/node_context.hpp>
+#include <clover2_optical_flow/detail/parameter.hpp>
 
 // OpenCV
 #include <opencv2/core.hpp>
@@ -15,8 +15,7 @@ namespace clover2_optical_flow::feature_detector {
 
 class base {
 public:
-    using required_interfaces = rclcpp::node_interfaces::NodeInterfaces<
-        rclcpp::node_interfaces::NodeParametersInterface>;
+    using required_interfaces = detail::parameter_interfaces;
 
     using unique_ptr = std::unique_ptr<base>;
 
@@ -25,8 +24,6 @@ public:
     virtual size_t max_points() const = 0;
     virtual void detect(const cv::Mat& image,
                         std::vector<cv::Point2f>& points) = 0;
-
-private:
 };
 
 }  // namespace clover2_optical_flow::feature_detector
