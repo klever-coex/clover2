@@ -21,7 +21,7 @@ inputs:
     required: false
     default: 'false'
   cache-epoch:
-    description: Override the repository cache epoch for this build
+    description: Docker layer cache epoch (defaults to 0)
     required: false
     default: ''
   cache-scope:
@@ -41,7 +41,7 @@ runs:
     - id: cache
       shell: bash
       env:
-        EPOCH: ${{ inputs.cache-epoch || vars.CACHE_EPOCH || '0' }}
+        EPOCH: ${{ inputs.cache-epoch || '0' }}
         SCOPE: ${{ inputs.cache-scope || inputs.target }}
       run: |
         echo "scope=clover2-$SCOPE-e${EPOCH}" >> "$GITHUB_OUTPUT"

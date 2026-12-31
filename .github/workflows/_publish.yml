@@ -48,4 +48,5 @@ jobs:
           build-mode: ${{ inputs.mode }}
           git-hash: ${{ inputs.revision }}
           version: ${{ inputs.version }}
+          cache-epoch: ${{ vars.CACHE_EPOCH }}
           push: 'true'

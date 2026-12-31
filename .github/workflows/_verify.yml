@@ -79,7 +79,7 @@ jobs:
           git-hash: ${{ needs.metadata.outputs.revision }}
           version: ${{ needs.metadata.outputs.version }}
           cache-scope: ${{ matrix.cache-scope }}
-          cache-epoch: ${{ inputs.cache_epoch }}
+          cache-epoch: ${{ inputs.cache_epoch || vars.CACHE_EPOCH }}
           push: 'false'
       - name: Require ROS test reports and passing tests
         if: matrix.cache-scope == 'ros'
