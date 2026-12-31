@@ -1,0 +1,24 @@
+name: Dev
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    uses: ./.github/workflows/_verify.yml
+    with:
+      revision: ${{ github.sha }}
+      stage_images: true
+
+  publish:
+    needs: verify
+    uses: ./.github/workflows/_publish.yml
+    with:
+      revision: ${{ github.sha }}
+      version: ${{ needs.verify.outputs.version }}
+      mode: master

@@ -1,126 +1,166 @@
 name: Release
+run-name: "${{ inputs.operation }} ${{ inputs.target }} (dry run = ${{ inputs.dry_run }})"
 
 on:
   workflow_dispatch:
     inputs:
-      channel:
-        description: '"pre-release" cuts/advances an rc series; "stable" releases a bumped version'
-        required: true
+      operation:
+        description: Cut a candidate or promote an approved candidate
         type: choice
-        options: [stable, pre-release]
-        default: stable
-      bump:
-        description: 'Version bump (base bump for a fresh rc cut)'
+        options: [candidate, promote]
         required: true
-        type: choice
-        options: [major, minor, patch]
-        default: patch
-      promote_rc:
-        description: 'Stable release of the latest rc series base from the current HEAD (no bump)'
-        type: boolean
-        default: false
+      target:
+        description: Base version for candidate (0.3.0) or exact RC for promote (v0.3.0-rc.1)
+        type: string
+        required: true
       dry_run:
-        description: 'Dry run (no push, no tag)'
+        description: Only resolve the target commit and changelog
         type: boolean
-        default: false
+        default: true
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 concurrency:
   group: release
 
 jobs:
-  prepare-release:
-    if: github.ref == 'refs/heads/master' || inputs.dry_run
-    environment: release
+  plan:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      tag: ${{ steps.plan.outputs.tag }}
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      previous: ${{ steps.plan.outputs.previous_stable }}
     steps:
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.GH_PAT }}
           fetch-depth: 0
-
-      - uses: klever-coex/clover2-cli@v0.0.7
+          persist-credentials: false
+      - uses: klever-coex/clover2-cli@v0.1.0
         with:
-          version: '0.0.7'
-
-      - name: Prepare version
-        id: prepare
+          version: 0.1.0
+      - name: Resolve immutable source revision
+        id: plan
         env:
-          CHANNEL: ${{ inputs.channel }}
-          BUMP: ${{ inputs.bump }}
-          PROMOTE_RC: ${{ inputs.promote_rc }}
+          OP: ${{ inputs.operation }}
+          TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VM="clover2 version --root ."
-
-          if [[ "$CHANNEL" == "pre-release" ]]; then
-            BUMP_JSON=$($VM bump rc --base "$BUMP" --json)
-          elif [[ "$PROMOTE_RC" == "true" ]]; then
-            RC_TAG=$($VM compose --latest-rc --field tag)
-            VERSION=$($VM compose --latest-rc --field version)
-            BUMP_JSON=$(jq -n --arg v "$VERSION" '{tag: ("v" + $v), stores_changed: false}')
-
-            echo "Promoting ${RC_TAG}; commits included after it:"
-            git log --oneline "${RC_TAG}..HEAD" || true
+          if [[ "$OP" == candidate ]]; then
+            plan=$(clover2 release candidate --version "$TARGET" --json)
           else
-            BUMP_JSON=$($VM bump "$BUMP" --json)
+            plan=$(clover2 release promote --from "$TARGET" --json)
           fi
-          echo "prepare: ${BUMP_JSON}"
+          echo "$plan" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$plan" | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_OUTPUT"
+          if [[ "$OP" == promote ]]; then
+            gh release view "$TARGET" --json isDraft,isPrerelease \
+              | jq -e '.isPrerelease and (.isDraft | not)'
+          fi
+          from=$(jq -r .previous_stable <<< "$plan")
+          git log --oneline "${from:+$from..}$(jq -r .sha <<< "$plan")" >> "$GITHUB_STEP_SUMMARY"
 
-          echo "tag=$(echo "${BUMP_JSON}" | jq -r .tag)" >> "$GITHUB_OUTPUT"
-          echo "changed=$(echo "${BUMP_JSON}" | jq -r .stores_changed)" >> "$GITHUB_OUTPUT"
-          echo "previous_tag=$($VM compose --latest-stable --field tag)" >> "$GITHUB_OUTPUT"
-          echo "to_tag=HEAD" >> "$GITHUB_OUTPUT"
+  verify:
+    if: ${{ !inputs.dry_run }}
+    needs: plan
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_verify.yml
+    with:
+      stage_images: true
+      revision: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.plan.outputs.version }}
 
-      - name: Generate changelog
-        id: changelog
-        uses: mikepenz/release-changelog-builder-action@v6
+  approve:
+    needs: [plan, verify]
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
         with:
-          configuration: .github/changelog-config.json
-          fromTag: ${{ steps.prepare.outputs.previous_tag }}
-          toTag: ${{ steps.prepare.outputs.to_tag }}
-
-      - name: Commit, tag and push
-        if: ${{ !inputs.dry_run }}
+          fetch-depth: 0
+      - uses: klever-coex/clover2-cli@v0.1.0
+        with:
+          version: 0.1.0
+      - name: Revalidate and tag the tested commit
         env:
-          TAG: ${{ steps.prepare.outputs.tag }}
-          CHANGED: ${{ steps.prepare.outputs.changed }}
+          OP: ${{ inputs.operation }}
+          TARGET: ${{ inputs.target }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          MODE: ${{ needs.plan.outputs.mode }}
         run: |
-          if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
-            echo "Tag ${TAG} already exists" >&2
-            exit 1
+          if [[ "$OP" == candidate ]]; then
+            plan=$(clover2 release candidate --version "$TARGET" --expect-tag "$TAG" --json)
+          else
+            plan=$(clover2 release promote --from "$TARGET" --json)
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          echo "$plan" |
+            jq -e --arg sha "$SHA" --arg tag "$TAG" --arg mode "$MODE" \
+              '.sha == $sha and .tag == $tag and .mode == $mode'
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" "$SHA" -m "Release $TAG"
+          git push origin "refs/tags/$TAG"
 
-          if [[ "$CHANGED" == "true" ]]; then
-            git add -A
-            git commit -m "release: ${TAG}"
-          fi
+  publish:
+    needs: [plan, approve]
+    uses: ./.github/workflows/_publish.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      revision: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.plan.outputs.version }}
+      mode: ${{ needs.plan.outputs.mode }}
 
-          git tag -a "${TAG}" -m "Release ${TAG}"
+  release:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish GitHub release with notes for this series
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          args=(--verify-tag --generate-notes --title "Release $TAG")
+          if [[ -n "$PREVIOUS" ]]; then args+=(--notes-start-tag "$PREVIOUS"); fi
+          if [[ "$MODE" == pre-release ]]; then args+=(--prerelease); fi
+          if [[ "$MODE" != release ]]; then args+=(--latest=false); fi
+          gh release create "$TAG" "${args[@]}"
 
-          git push origin "HEAD:master"
-          git push origin "refs/tags/${TAG}"
-
-      - name: Create GitHub Release
-        if: ${{ !inputs.dry_run }}
-        uses: softprops/action-gh-release@v3
+  image:
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: peter-evans/repository-dispatch@v4
         with:
-          tag_name: ${{ steps.prepare.outputs.tag }}
-          name: Release ${{ steps.prepare.outputs.tag }}
-          body: ${{ steps.changelog.outputs.changelog }}
-          draft: false
-          prerelease: ${{ inputs.channel == 'pre-release' }}
+          token: ${{ secrets.GH_PAT }}
+          repository: klever-coex/armbian-userpatches
+          event-type: clover2-release
+          client-payload: '{"tag":"refs/tags/${{ needs.plan.outputs.tag }}"}'
 
-      - name: Telegram notify - failure
-        if: ${{ !inputs.dry_run && failure() }}
-        uses: klever-coex/ci/.github/actions/release-notify@master
+  notify:
+    if: ${{ always() && !cancelled() && !inputs.dry_run && github.ref == 'refs/heads/master' }}
+    needs: [plan, verify, approve, publish, release, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: klever-coex/ci/.github/actions/release-notify@master
         with:
           telegram_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           telegram_chat: ${{ secrets.TELEGRAM_TO }}
-          status: failure
+          status: ${{ needs.image.result == 'success' && 'success' || 'failure' }}
           project: clover2
-          tag: ${{ steps.prepare.outputs.tag }}
+          tag: ${{ needs.plan.outputs.tag || inputs.target }}
+          channel: ${{ inputs.operation == 'candidate' && 'pre-release' || 'stable' }}

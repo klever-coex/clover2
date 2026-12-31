@@ -1,0 +1,173 @@
+name: Verify
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      version:
+        required: false
+        type: string
+      stage_images:
+        description: Push temporary images for promotion after the checks pass
+        type: boolean
+        default: false
+      reset_cache:
+        type: boolean
+        default: false
+    secrets:
+      cache_token:
+        description: Repository variable write token for manual cache resets
+        required: false
+
+    outputs:
+      version:
+        value: ${{ jobs.metadata.outputs.version }}
+
+jobs:
+  metadata:
+    name: Metadata
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      revision: ${{ steps.resolve.outputs.revision }}
+      cache_epoch: ${{ steps.reset.outputs.epoch }}
+    steps:
+      - name: Reset Docker layer cache
+        id: reset
+        if: inputs.reset_cache
+        env:
+          GH_TOKEN: ${{ secrets.cache_token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/master ]]; then
+            echo "::error::Select master in Run workflow to reset the Docker layer cache."
+            exit 1
+          fi
+          epoch="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh variable set CACHE_EPOCH --repo "$GITHUB_REPOSITORY" --body "$epoch"
+          echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: klever-coex/clover2-cli@v0.1.0
+        with:
+          version: 0.1.0
+      - id: resolve
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test -f frontend/package-lock.json
+          clover2 version check
+          if [[ -z "$VERSION" ]]; then
+            VERSION=$(clover2 version compose --field version)
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Check Docker image tags
+        run: python3 -m unittest tooling/docker/test_docker_tags.py
+
+  lint:
+    name: Lint
+    permissions:
+      contents: read
+    needs: metadata
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.metadata.outputs.revision }}
+          persist-credentials: false
+      - uses: docker/bake-action@v7
+        with:
+          source: .
+          files: docker/docker-bake.hcl
+          targets: lint
+          push: false
+
+  # Only this job inherits the caller's package permissions.
+  docker:
+    name: Docker / ${{ matrix.label }}
+    needs: metadata
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Docs
+            image: clover2-docs
+          - label: Frontend
+            image: clover2-frontend
+          - label: ROS
+            image: clover2-ros
+            targets: ros,ros-test
+            cache-scope: ros
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.metadata.outputs.revision }}
+          persist-credentials: false
+      - uses: ./.github/actions/docker-bake
+        id: bake
+        with:
+          target: ${{ matrix.targets || matrix.image }}
+          stage-image: ${{ inputs.stage_images && matrix.image || '' }}
+          git-hash: ${{ needs.metadata.outputs.revision }}
+          version: ${{ needs.metadata.outputs.version }}
+          cache-scope: ${{ matrix.cache-scope }}
+          cache-epoch: ${{ needs.metadata.outputs.cache_epoch || vars.CACHE_EPOCH }}
+      - name: Require ROS test reports and passing tests
+        id: ros-tests
+        if: matrix.image == 'clover2-ros'
+        run: |
+          if [[ ! -d test-results || -z "$(find test-results -type f -name '*.xml' -print -quit)" ]]; then
+            echo "::error::Docker Bake completed but ros-test exported no XML reports to test-results/"
+            exit 1
+          fi
+          echo "reports=true" >> "$GITHUB_OUTPUT"
+          if [[ -f test-results/FAILED ]]; then
+            echo "::error::ROS tests failed. See the test-results artifact."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.ros-tests.outputs.reports == 'true' }}
+        with:
+          name: test-results
+          path: test-results
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Record the staged image digest
+        if: inputs.stage_images
+        env:
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ steps.bake.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid Bake digest for $IMAGE"
+            exit 1
+          fi
+          echo "$DIGEST" > "$RUNNER_TEMP/$IMAGE.digest"
+          echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: inputs.stage_images
+        with:
+          name: digest-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.digest
+          if-no-files-found: error
+          overwrite: true
+
+  ci-gate:
+    permissions: {}
+    if: ${{ !cancelled() }}
+    needs: [lint, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

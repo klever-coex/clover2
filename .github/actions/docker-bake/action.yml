@@ -1,29 +1,34 @@
 name: Docker Bake
-description: Build [and push] Docker images using docker/bake-action
+description: Build Docker images and optionally stage one image in GHCR
 
 inputs:
   target:
     description: Bake target name
     required: true
-  build-mode:
-    description: Build mode (develop, master, release, pre-release)
-    required: true
-    default: develop
-  git-hash:
-    description: Short git hash
-    required: true
-  version:
-    description: Full version string (from version_manager compose)
+  stage-image:
+    description: Image target to stage under a temporary tag in GHCR
     required: false
     default: ''
-  push:
-    description: Whether to push images to registry
+  git-hash:
+    description: Full commit SHA
+    required: true
+  version:
+    description: Full version from the release plan or clover2 version compose
     required: false
-    default: 'true'
+    default: ''
+  cache-epoch:
+    description: Docker layer cache epoch (defaults to 0)
+    required: false
+    default: ''
   cache-scope:
     description: Cache scope suffix (defaults to the target name)
     required: false
     default: ''
+
+outputs:
+  digest:
+    description: Digest of the staged image or multi-platform index
+    value: ${{ inputs.stage-image && fromJSON(steps.bake.outputs.metadata)[inputs.stage-image]['containerimage.digest'] || '' }}
 
 runs:
   using: composite
@@ -32,50 +37,34 @@ runs:
       uses: ./.github/actions/docker-setup
       with:
         ghcr-token: ${{ github.token }}
-        login: ${{ inputs.push }}
+        login: ${{ inputs.stage-image != '' }}
 
-    - id: cache-epoch
+    - id: cache
       shell: bash
-      run: echo "CACHE_EPOCH=$(cat docker/cache-epoch)" >> "$GITHUB_OUTPUT"
+      env:
+        EPOCH: ${{ inputs.cache-epoch || '0' }}
+        SCOPE: ${{ inputs.cache-scope || inputs.target }}
+      run: |
+        echo "scope=clover2-$SCOPE-e${EPOCH}" >> "$GITHUB_OUTPUT"
+        echo "created=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
-    - id: epoch
-      shell: bash
-      run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
-
-    - name: Build (no push) ${{ inputs.target }}
-      if: ${{ inputs.push != 'true' }}
+    - name: Bake ${{ inputs.target }}
+      id: bake
       uses: docker/bake-action@v7
+      env:
+        REGISTRY: ghcr.io/${{ github.repository_owner }}/clover2/
+        BUILD_MODE: develop
+        CLOVER2_GIT_HASH: ${{ inputs.git-hash }}
+        CLOVER2_VERSION: ${{ inputs.version }}
+        SOURCE_DATE_EPOCH: ${{ steps.cache.outputs.created }}
       with:
         source: .
         files: docker/docker-bake.hcl
         targets: ${{ inputs.target }}
-        push: false
-        provenance: false
+        provenance: ${{ inputs.stage-image != '' }}
         builder: ${{ steps.setup.outputs.builder-name }}
         set: |
-          *.cache-from=type=gha,scope=clover2-${{ inputs.cache-scope || inputs.target }}-e${{ steps.cache-epoch.outputs.CACHE_EPOCH }}
-        vars: |
-          REGISTRY=ghcr.io/${{ github.repository_owner }}/clover2/
-          BUILD_MODE=${{ inputs.build-mode }}
-          CLOVER2_GIT_HASH=${{ inputs.git-hash }}
-          CLOVER2_VERSION=${{ inputs.version }}
-          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.SOURCE_DATE_EPOCH }}
-
-    - name: Build and push ${{ inputs.target }}
-      if: ${{ inputs.push == 'true' }}
-      uses: docker/bake-action@v7
-      with:
-        source: .
-        files: docker/docker-bake.hcl
-        targets: ${{ inputs.target }}
-        push: true
-        builder: ${{ steps.setup.outputs.builder-name }}
-        set: |
-          *.cache-from=type=gha,scope=clover2-${{ inputs.cache-scope || inputs.target }}-e${{ steps.cache-epoch.outputs.CACHE_EPOCH }}
-          *.cache-to=type=gha,scope=clover2-${{ inputs.cache-scope || inputs.target }}-e${{ steps.cache-epoch.outputs.CACHE_EPOCH }},mode=max
-        vars: |
-          REGISTRY=ghcr.io/${{ github.repository_owner }}/clover2/
-          BUILD_MODE=${{ inputs.build-mode }}
-          CLOVER2_GIT_HASH=${{ inputs.git-hash }}
-          CLOVER2_VERSION=${{ inputs.version }}
-          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.SOURCE_DATE_EPOCH }}
+          ${{ inputs.stage-image && format('{0}.tags=ghcr.io/{1}/clover2/{0}:ci-{2}-{3}', inputs.stage-image, github.repository_owner, github.run_id, github.run_attempt) || '' }}
+          ${{ inputs.stage-image && format('{0}.output=type=registry', inputs.stage-image) || '' }}
+          *.cache-from=type=gha,scope=${{ steps.cache.outputs.scope }}
+          ${{ github.event_name != 'pull_request' && format('*.cache-to=type=gha,scope={0},mode=max', steps.cache.outputs.scope) || '' }}

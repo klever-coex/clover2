@@ -2,19 +2,30 @@ name: Cleanup Container Registry
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: 'Container versions to clean up'
+        type: choice
+        options: [dev, ci]
+        default: dev
+        required: true
       dry_run:
         description: 'List what would be deleted'
         type: boolean
-        default: false
+        default: true
 
 permissions:
   packages: write
 
+concurrency:
+  group: clean-ghcr
+
 jobs:
   clean-ghcr:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - name: Purge old container versions
+      - name: Purge old development versions
+        if: inputs.scope == 'dev'
         uses: snok/container-retention-policy@v3.1.0
         with:
           account: klever-coex
@@ -22,6 +33,47 @@ jobs:
           image-names: "clover2/*"
           cut-off: "7d"
           keep-n-most-recent: 10
-          image-tags: "!latest !stable !v*"
+          image-tags: "dev-* !dev !latest !stable !pre-release ![0-9]*.*"
           dry-run: ${{ inputs.dry_run == true }}
-          tag-selection: both
+          tag-selection: tagged
+
+      - name: Clean up expired CI-only versions
+        if: inputs.scope == 'ci'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # Keep staged images for the full workflow lifetime, including release approvals.
+          # GHCR deletes a whole version. Protect shared tags and untagged platform manifests.
+          eligible='
+            select((.updated_at | fromdateiso8601) < (now - 35 * 86400))
+            | select(.metadata.container.tags | type == "array" and length > 0
+                and all(.[]; test("^ci-[0-9]+-[0-9]+$")))
+            | [.id, .name, .updated_at, (.metadata.container.tags | sort | join(","))] | @tsv
+          '
+
+          for image in clover2-docs clover2-frontend clover2-ros; do
+            path="orgs/$GITHUB_REPOSITORY_OWNER/packages/container/clover2%2F$image/versions"
+            # Finish pagination before deleting anything from this package.
+            candidates=$(gh api --paginate --slurp "$path?per_page=100" |
+              jq -r ".[][] | $eligible")
+            echo "Checking $image (dry_run=$DRY_RUN)"
+            while IFS= read -r version; do
+              [[ -n "$version" ]] || continue
+              id=${version%%$'\t'*}
+              [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+              if [[ "$DRY_RUN" != false ]]; then
+                echo "Would delete $version"
+                continue
+              fi
+
+              current=$(gh api "$path/$id" | jq -r "$eligible")
+              if [[ "$current" != "$version" ]]; then
+                echo "Skipping changed version $id"
+                continue
+              fi
+              gh api --method DELETE "$path/$id"
+              echo "Deleted $version"
+            done <<< "$candidates"
+          done
