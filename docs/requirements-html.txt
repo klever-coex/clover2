@@ -1,0 +1,11 @@
+breathe
+furo
+myst-parser
+pillow
+sphinx-copybutton
+sphinx-design
+sphinx-intl
+sphinx-markdown-tables
+sphinx-rtd-theme
+sphinxcontrib-mermaid
+sphinx>=9.0

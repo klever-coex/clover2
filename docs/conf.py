@@ -1,6 +1,7 @@
 import os
 import pathlib
 from datetime import date, datetime
+from importlib.util import find_spec
 
 PROJECT_DIR = pathlib.Path(__file__).absolute().parent
 
@@ -19,9 +20,11 @@ extensions = [
     "sphinx.ext.autosectionlabel",
     "sphinxcontrib.mermaid",
     "sphinx_copybutton",
-    "sphinx_simplepdf",
     "breathe",
 ]
+
+if find_spec("sphinx_simplepdf") is not None:
+    extensions.append("sphinx_simplepdf")
 
 breathe_projects = {
     "clover2": "./build/doxygen/xml"
