@@ -1,0 +1,28 @@
+image_width: 640
+image_height: 480
+camera_name: imx219__base_axi_pcie_1000120000_rp1_i2c_88000_imx219_10_640x480
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [783.21912294039862, 0, 298.25922622994631, 0, 782.25004463072673, 224.53349121390713, 0, 0, 1]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [-0.39173680234281844, 0.47228706406549187, 0.00118151233294396, -9.7224819320828077e-05, -0.791217229908598]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [783.21912294039862, 0, 298.25922622994631, 0, 0, 782.25004463072673, 224.53349121390713, 0, 0, 0, 1, 0]
+binning_x: 0
+binning_y: 0
+roi:
+  x_offset: 0
+  y_offset: 0
+  height: 0
+  width: 0
+  do_rectify: false
