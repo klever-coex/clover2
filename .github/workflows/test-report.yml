@@ -2,7 +2,7 @@ name: Test Report
 
 on:
   workflow_run:
-    workflows: ["Docker Build and Push"]
+    workflows: ["Build"]
     types: [completed]
 
 permissions:
@@ -25,7 +25,6 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           name: test-results
           path: test-results
-          if-no-files-found: warn
 
       - name: Publish test results
         uses: dorny/test-reporter@v3

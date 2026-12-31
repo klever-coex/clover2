@@ -36,22 +36,16 @@ variable "PLATFORMS" {
 function "tagged" {
   params = [name]
   result = compact([
-    "${REGISTRY}${name}:${CLOVER2_GIT_HASH}",
+    "${REGISTRY}${name}:${substr(CLOVER2_GIT_HASH, 0, 7)}", # TODO: remove this
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev-${CLOVER2_GIT_HASH}" : null,
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev" : null,
 
-    # For master build have dirty version and latest tag
-    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:latest" : null,
-    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:${formattimestamp("YY.MM.DD-hhmm", SOURCE_DATE_EPOCH)}" : null,
-
-    # For develop build have dirty version tag
-    # Only version tag
-
-    # Releases have version and stable tags
+    # Only the newest stable line owns the global aliases.
     equal("release", BUILD_MODE) ? "${REGISTRY}${name}:stable" : null,
-    equal("release", BUILD_MODE) ? "${REGISTRY}${name}:${CLOVER2_VERSION}" : null,
-
-    # Pre-releases (e.g. 0.2.0-rc.1) have version and pre-release tags
+    equal("release", BUILD_MODE) ? "${REGISTRY}${name}:latest" : null,
+    contains(["release", "maintenance"], BUILD_MODE) ? "${REGISTRY}${name}:${join(".", slice(split(".", CLOVER2_VERSION), 0, 2))}" : null,
+    contains(["release", "maintenance", "pre-release"], BUILD_MODE) ? "${REGISTRY}${name}:${CLOVER2_VERSION}" : null,
     equal("pre-release", BUILD_MODE) ? "${REGISTRY}${name}:pre-release" : null,
-    equal("pre-release", BUILD_MODE) ? "${REGISTRY}${name}:${CLOVER2_VERSION}" : null,
   ])
 }
 

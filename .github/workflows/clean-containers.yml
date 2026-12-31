@@ -5,13 +5,14 @@ on:
       dry_run:
         description: 'List what would be deleted'
         type: boolean
-        default: false
+        default: true
 
 permissions:
   packages: write
 
 jobs:
   clean-ghcr:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Purge old container versions
@@ -22,6 +23,6 @@ jobs:
           image-names: "clover2/*"
           cut-off: "7d"
           keep-n-most-recent: 10
-          image-tags: "!latest !stable !v*"
+          image-tags: "dev-* !dev !latest !stable !pre-release ![0-9]*.*"
           dry-run: ${{ inputs.dry_run == true }}
-          tag-selection: both
+          tag-selection: tagged

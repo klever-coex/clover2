@@ -1,0 +1,104 @@
+name: Verify
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      version:
+        required: false
+        type: string
+      cache_epoch:
+        description: Cache epoch set by a manual Build reset in this run
+        required: false
+        type: string
+
+    outputs:
+      version:
+        value: ${{ jobs.metadata.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      revision: ${{ steps.resolve.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: klever-coex/clover2-cli@v0.1.0
+        with:
+          version: 0.1.0
+      - id: resolve
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test -f frontend/package-lock.json
+          clover2 version check
+          if [[ -z "$VERSION" ]]; then
+            VERSION=$(clover2 version compose --field version)
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Check Docker image tags
+        run: python3 -m unittest tooling/docker/test_docker_tags.py
+
+  lint:
+    needs: metadata
+    uses: ./.github/workflows/lint.yml
+    with:
+      revision: ${{ needs.metadata.outputs.revision }}
+
+  docker:
+    needs: metadata
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: clover2-docs
+          - target: clover2-frontend
+          - target: ros,ros-test
+            cache-scope: ros
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.metadata.outputs.revision }}
+          persist-credentials: false
+      - uses: ./.github/actions/docker-bake
+        with:
+          target: ${{ matrix.target }}
+          build-mode: develop
+          git-hash: ${{ needs.metadata.outputs.revision }}
+          version: ${{ needs.metadata.outputs.version }}
+          cache-scope: ${{ matrix.cache-scope }}
+          cache-epoch: ${{ inputs.cache_epoch }}
+          push: 'false'
+      - name: Require ROS test reports and passing tests
+        if: matrix.cache-scope == 'ros'
+        run: |
+          test -n "$(find test-results -name '*.xml' -print -quit)"
+          test ! -f test-results/FAILED
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && matrix.cache-scope == 'ros' }}
+        with:
+          name: test-results
+          path: test-results
+          if-no-files-found: error
+
+  ci-gate:
+    if: always()
+    needs: [metadata, lint, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

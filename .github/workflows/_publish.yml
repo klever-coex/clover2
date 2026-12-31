@@ -1,0 +1,51 @@
+name: Publish images
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      mode:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ inputs.mode }}
+
+jobs:
+  publish:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [clover2-docs, clover2-frontend, ros]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Skip superseded development builds
+        id: current
+        if: inputs.mode == 'master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [[ "$tip" != "$REVISION" ]]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: ./.github/actions/docker-bake
+        if: steps.current.outputs.skip != 'true'
+        with:
+          target: ${{ matrix.target }}
+          build-mode: ${{ inputs.mode }}
+          git-hash: ${{ inputs.revision }}
+          version: ${{ inputs.version }}
+          push: 'true'

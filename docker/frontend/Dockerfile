@@ -8,6 +8,7 @@ WORKDIR /app
 COPY frontend .
 
 RUN npm ci
+RUN npm run lint
 RUN npm run build
 
 FROM nginx:1.29.3-alpine-slim

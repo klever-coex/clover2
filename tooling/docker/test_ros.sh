@@ -8,7 +8,7 @@ source /opt/clover2/setup.bash
 colcon test --build-base /clover2_ws/build \
             --install-base /opt/clover2 \
             --merge-install \
-            --ctest-args -R "test_*"
+            --ctest-args -LE "^linter$"
 
 mkdir -p /test-results
 find /clover2_ws/build -path '*/test_results/*.xml' -exec cp --parents {} /test-results/ \;
