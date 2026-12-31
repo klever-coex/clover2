@@ -26,7 +26,7 @@
     <load_composable_node target="$(var container_name)">
         <composable_node
             pkg="clover2_optical_flow"
-            plugin="clover2::optical_flow::optical_flow"
+            plugin="clover2_optical_flow::optical_flow"
             name="optical_flow"
             namespace="$(var ns)"
             if="$(var use_composition)"

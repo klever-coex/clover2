@@ -1,5 +1,5 @@
 // clover2
-#include <clover2_fcu_bridge/backend/fabric.hpp>
+#include <clover2_fcu_bridge/backend/factory.hpp>
 #include <clover2_fcu_bridge/offboard.hpp>
 
 // ROS2
@@ -25,7 +25,7 @@ constexpr const double k_speed_low_limit = 0.1;
 namespace clover2_fcu_bridge {
 
 std::vector<std::string> offboard::list_backends() {
-    return backend::fabric::instance().list_backends();
+    return backend::factory::instance().list_backends();
 }
 
 offboard::~offboard() { m_update_timer.reset(); }

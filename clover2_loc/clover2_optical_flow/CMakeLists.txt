@@ -15,9 +15,18 @@ ament_auto_find_build_dependencies()
 ament_auto_add_library(${PROJECT_NAME} SHARED DIRECTORY src)
 target_link_libraries(${PROJECT_NAME} ${OpenCV_LIBS})
 rclcpp_components_register_node(${PROJECT_NAME}
-  PLUGIN "clover2::optical_flow::optical_flow"
+  PLUGIN "clover2_optical_flow::optical_flow"
   EXECUTABLE optical_flow
 )
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+
+  file(GLOB test_source RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "test/*.cpp")
+  ament_auto_add_gtest(test_${PROJECT_NAME} ${test_source})
+
+  target_link_libraries(test_${PROJECT_NAME} ${PROJECT_NAME} ${OpenCV_LIBS})
+endif()
 
 ament_auto_package(
   USE_SCOPED_HEADER_INSTALL_DIR

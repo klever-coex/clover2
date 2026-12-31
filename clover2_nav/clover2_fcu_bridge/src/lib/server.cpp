@@ -1,6 +1,6 @@
 // clover2
 #include <clover2_fcu_bridge/backend/context.hpp>
-#include <clover2_fcu_bridge/backend/fabric.hpp>
+#include <clover2_fcu_bridge/backend/factory.hpp>
 #include <clover2_fcu_bridge/diagnostics/backend_task.hpp>
 #include <clover2_fcu_bridge/diagnostics/barometer_task.hpp>
 #include <clover2_fcu_bridge/diagnostics/imu_task.hpp>
@@ -63,7 +63,7 @@ server::server(const rclcpp::NodeOptions& options)
             ensure_backend_registered(name);
             m_backend_name = name;
         },
-        "Offboard backend name for fabric (e.g. mavros)");
+        "Offboard backend name for factory (e.g. mavros)");
 
     declare_and_watch_parameter<double>(
         "speed_limit", m_speed_limit,
@@ -175,7 +175,7 @@ server::CallbackReturn server::on_configure(
     [[maybe_unused]] const rclcpp_lifecycle::State& state) {
     try {
         clover2_fcu_bridge::backend::context ctx(*this);
-        m_backend = backend::fabric::instance().create(m_backend_name, ctx);
+        m_backend = backend::factory::instance().create(m_backend_name, ctx);
 
         auto diagnostics = get_node_diagnostics_interface();
         diagnostics->add<diagnostics::backend_task>();
