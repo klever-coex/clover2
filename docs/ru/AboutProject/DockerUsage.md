@@ -16,7 +16,7 @@
 Образы публикуются в GHCR: `ghcr.io/klever-coex/clover2/<имя>:<тег>`.
 
 Для повторяемого запуска укажите точную версию без префикса `v`, например `0.3.0`.
-Список каналов и порядок перехода описаны в разделе {doc}`/ReleaseChannels`.
+Список каналов и порядок перехода описаны в разделе {doc}`/AboutProject/ReleaseChannels`.
 
 ## Сборка
 
@@ -45,7 +45,7 @@ make clover2-bake-push-ros   # собрать и запушить
 docker compose -f docker/compose.yaml --profile web-test up
 
 # конкретная версия образов
-TAG=0.3.0 docker compose -f docker/compose.yaml --profile web-test up
+TAG=0.2.2 docker compose -f docker/compose.yaml --profile web-test up
 
 # совместимость с загрузчиком образа ОС
 TAG=cbd9452 docker compose -f docker/compose.yaml --profile web-test up
