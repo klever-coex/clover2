@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       reset_cache:
-        description: Rebuild with a fresh Docker layer cache (master only)
+        description: Rebuild with fresh Docker and compiler caches (master only)
         type: boolean
         default: false
 

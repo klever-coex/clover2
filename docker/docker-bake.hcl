@@ -1,7 +1,7 @@
 variable "BUILD_MODE" { }
 variable "REGISTRY" { }
 
-variable "SOURCE_DATE_EPOCH" {
+variable "COMMIT_EPOCH" {
   type    = number
   default = 1796247404
 }
@@ -20,7 +20,7 @@ variable "LABELS" {
     "org.opencontainers.image.source"   = "https://github.com/klever-coex/clover2"
     "org.opencontainers.image.version"  = CLOVER2_VERSION
     "org.opencontainers.image.revision" = CLOVER2_GIT_HASH
-    "org.opencontainers.image.created" = formattimestamp("YYYY-MM-DD'T'hh:mm:ssZ", SOURCE_DATE_EPOCH)
+    "org.opencontainers.image.created" = formattimestamp("YYYY-MM-DD'T'hh:mm:ssZ", COMMIT_EPOCH)
   }
 }
 
@@ -37,10 +37,10 @@ function "tagged" {
   params = [name]
   result = compact([
     "${REGISTRY}${name}:${substr(CLOVER2_GIT_HASH, 0, 7)}", # TODO: remove this
-    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev-${CLOVER2_GIT_HASH}" : null,
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev-${substr(CLOVER2_GIT_HASH, 0, 7)}" : null,
     equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev" : null,
     # For auto update docs image via flux
-    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:${formattimestamp("YY.MM.DD-hhmm", SOURCE_DATE_EPOCH)}" : null,
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:${formattimestamp("YY.MM.DD-hhmm", COMMIT_EPOCH)}" : null,
 
     # Only the newest stable line owns the global aliases.
     equal("release", BUILD_MODE) ? "${REGISTRY}${name}:stable" : null,

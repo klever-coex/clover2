@@ -12,6 +12,10 @@ permissions:
 
 jobs:
   report:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     if: ${{ github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' }}
     steps:
@@ -23,13 +27,13 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ github.event.workflow_run.id }}
-          name: test-results
+          name: test-results-${{ matrix.arch }}
           path: test-results
 
       - name: Publish test results
         uses: dorny/test-reporter@v3
         with:
-          name: ROS2 tests
+          name: ROS2 tests / ${{ matrix.arch }}
           path: 'test-results/**/*.xml'
           reporter: java-junit
           fail-on-error: 'false'

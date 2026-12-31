@@ -27,7 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.revision }}
+          # The digest format and tag rules belong to the workflow revision.
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.revision != github.sha && '0' || '1' }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -39,7 +41,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Promote verified manifests by digest
+      - name: Assemble and promote verified multi-platform images
         env:
           REGISTRY: ghcr.io/${{ github.repository_owner }}/clover2/
           BUILD_MODE: ${{ inputs.mode }}
@@ -47,6 +49,6 @@ jobs:
           CLOVER2_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$CLOVER2_GIT_HASH")
-          export SOURCE_DATE_EPOCH
+          COMMIT_EPOCH=$(git log -1 --format=%ct "$CLOVER2_GIT_HASH")
+          export COMMIT_EPOCH
           python3 tooling/docker/promote.py "$RUNNER_TEMP/digests"
