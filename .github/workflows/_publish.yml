@@ -45,4 +45,7 @@ jobs:
           CLOVER2_GIT_HASH: ${{ inputs.revision }}
           CLOVER2_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 tooling/docker/promote.py "$RUNNER_TEMP/digests"
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$CLOVER2_GIT_HASH")
+          export SOURCE_DATE_EPOCH
+          python3 tooling/docker/promote.py "$RUNNER_TEMP/digests"

@@ -12,6 +12,7 @@ for available versions.
 | `0.3.0-rc.2` | A specific release candidate |
 | `pre-release` | Most recently published candidate |
 | `dev`, `dev-<full SHA>` | Builds from master |
+| `26.12.30-1222` | Commit time on master (UTC). Flux tracks this tag to update the documentation |
 
 Previously, `latest` tracked master. Switch to `dev` to keep following development.
 The first new primary stable release will move `latest` to the stable channel.

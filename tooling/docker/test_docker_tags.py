@@ -28,6 +28,7 @@ class BakeTest(unittest.TestCase):
             BUILD_MODE="master",
             CLOVER2_VERSION="0.4.0-dev.1+gabcdef0",
             CLOVER2_GIT_HASH="a" * 40,
+            SOURCE_DATE_EPOCH="1798633320",  # 2026-12-30 12:22 UTC
             REGISTRY="example.org/",
             GITHUB_REPOSITORY="example/clover2",
         )
@@ -37,7 +38,11 @@ class BakeTest(unittest.TestCase):
     def test_channels(self):
         """Keep deployment channels and the legacy Armbian alias distinct."""
         for mode, version, tags in [
-            ("master", "0.4.0-dev.1+gabcdef0", {"dev", "dev-" + "a" * 40}),
+            (
+                "master",
+                "0.4.0-dev.1+gabcdef0",
+                {"dev", "dev-" + "a" * 40, "26.12.30-1222"},
+            ),
             ("maintenance", "0.2.3", {"0.2.3", "0.2"}),
             ("release", "0.3.0", {"0.3.0", "0.3", "stable", "latest"}),
             ("pre-release", "0.3.0-rc.1", {"0.3.0-rc.1", "pre-release"}),

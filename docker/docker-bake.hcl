@@ -39,6 +39,8 @@ function "tagged" {
     "${REGISTRY}${name}:${substr(CLOVER2_GIT_HASH, 0, 7)}", # TODO: remove this
     equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev-${CLOVER2_GIT_HASH}" : null,
     equal("master", BUILD_MODE) ? "${REGISTRY}${name}:dev" : null,
+    # For auto update docs image via flux
+    equal("master", BUILD_MODE) ? "${REGISTRY}${name}:${formattimestamp("YY.MM.DD-hhmm", SOURCE_DATE_EPOCH)}" : null,
 
     # Only the newest stable line owns the global aliases.
     equal("release", BUILD_MODE) ? "${REGISTRY}${name}:stable" : null,
