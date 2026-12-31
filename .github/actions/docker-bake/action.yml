@@ -28,7 +28,7 @@ inputs:
 outputs:
   digest:
     description: Digest of the staged image or multi-platform index
-    value: ${{ inputs.stage-image && fromJSON(steps.bake.outputs.metadata)[inputs.stage-image]['containerimage.digest'] || '' }}
+    value: ${{ inputs.stage-image && fromJSON(steps.bake.outputs.metadata || '{}')[inputs.stage-image]['containerimage.digest'] || '' }}
 
 runs:
   using: composite
