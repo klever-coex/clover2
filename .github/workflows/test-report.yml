@@ -2,7 +2,7 @@ name: Test Report
 
 on:
   workflow_run:
-    workflows: ["Build"]
+    workflows: ["Build", "Dev"]
     types: [completed]
 
 permissions:

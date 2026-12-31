@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   publish:
+    name: GHCR
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7

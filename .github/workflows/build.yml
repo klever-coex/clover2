@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [master, 'release/*']
+    branches: ['release/*']
   pull_request:
     branches: [master, 'release/*']
     types: [opened, synchronize, reopened, ready_for_review]
@@ -21,58 +21,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  reset-cache:
-    if: github.event_name == 'workflow_dispatch' && inputs.reset_cache
-    runs-on: ubuntu-latest
-    permissions: {}
-    outputs:
-      epoch: ${{ steps.reset.outputs.epoch }}
-    steps:
-      - name: Require master for a repository-wide reset
-        if: github.ref != 'refs/heads/master'
-        run: |
-          echo "::error::Select master to reset the Docker layer cache."
-          exit 1
-      - name: Set the Docker cache epoch
-        id: reset
-        if: github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          epoch="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh variable set CACHE_EPOCH --repo "$GITHUB_REPOSITORY" --body "$epoch"
-          echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
-
   verify:
-    needs: reset-cache
-    if: >-
-      ${{ !cancelled() && !failure() &&
-          (github.event_name != 'push' || github.ref != 'refs/heads/master') &&
-          (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    permissions:
-      contents: read
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/_verify.yml
     with:
       revision: ${{ github.sha }}
-      cache_epoch: ${{ needs.reset-cache.outputs.epoch }}
-
-  verify-dev:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/_verify.yml
-    with:
-      revision: ${{ github.sha }}
-      stage_images: true
-
-  publish-dev:
-    needs: verify-dev
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/_publish.yml
-    with:
-      revision: ${{ github.sha }}
-      version: ${{ needs.verify-dev.outputs.version }}
-      mode: master
+      reset_cache: ${{ github.event_name == 'workflow_dispatch' && inputs.reset_cache }}
+    secrets:
+      cache_token: >-
+        ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
+            inputs.reset_cache && secrets.GH_PAT || '' }}
